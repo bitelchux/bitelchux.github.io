@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * APP MANAGER v3: PUBLICIDAD, AFILIADOS Y CAMPAÑAS (CHOLLOS / PROMOS PROPIAS)
+ * APP MANAGER v3.1: PUBLICIDAD, AFILIADOS Y CAMPAÑAS (CHOLLOS / PROMOS PROPIAS)
  * ============================================================================
  * Alojado en bitelchux.github.io, pero se ejecuta en el origen de cada web.
  *
@@ -17,6 +17,13 @@
  *     resto de países = banner de juegos de juegosboom.com.
  *  7. Después de la campaña: popunder / acciones aleatorias / PopAds,
  *     nunca a la vez que el popup.
+ *
+ * Cambios v3.1:
+ *  - TTL a 0 = el popup, el slider y el popunder salen en todas las páginas
+ *    (se ignoran las marcas guardadas por versiones anteriores).
+ *  - popupMs por campaña: duración del popup en pantalla.
+ *  - closeOpensOffer por campaña: la ✕ cierra el popup, muestra el slider
+ *    y abre la oferta en una pestaña nueva.
  *
  * Depurar desde la consola del navegador:
  *   AppManager.report()   → tabla con todas las decisiones tomadas
@@ -37,7 +44,7 @@
   if (window.__appManagerLoaded) return;
   window.__appManagerLoaded = true;
 
-  const VERSION = '3.0.0';
+  const VERSION = '3.1.0';
 
   /* ==========================================================================
    * 1. AJUSTES DE PRUEBA
@@ -105,28 +112,31 @@
    *                  (p. ej. el de juegosboom.com)
    *
    * Campos de una campaña (todos opcionales salvo id y feed o script):
-   *   id            nombre único (también se usa para recordar si ya vio el popup)
-   *   enabled       false = desactivada
-   *   sites         ['midominio.es', …]   solo en estas webs (y subdominios)
-   *   excludeSites  ['otro.es', …]         nunca en estas
-   *   countries     ['ES', 'MX', …]        solo para visitantes de estos países
+   *   id              nombre único (también se usa para recordar si ya vio el popup)
+   *   enabled         false = desactivada
+   *   sites           ['midominio.es', …]   solo en estas webs (y subdominios)
+   *   excludeSites    ['otro.es', …]         nunca en estas
+   *   countries       ['ES', 'MX', …]        solo para visitantes de estos países
    *   excludeCountries
-   *   feed          URL del JSON (popup + slider)
-   *   script        URL de un script con su propio banner (en lugar de feed)
-   *   holdMs        solo con script: ms que se espera antes de seguir con el
-   *                 popunder/PopAds, para que no se pisen con su intersticial
-   *   label         etiqueta del popup ("Amazon", "Recomendado"…); '' = sin etiqueta
-   *   cta           texto del botón del slider
-   *   popupCta      texto del botón del popup (por defecto = cta)
-   *   rel           rel de los enlaces
-   *   accent        color principal del popup y del slider
-   *   popup         false = solo slider
-   *   slider        false = solo popup
+   *   feed            URL del JSON (popup + slider)
+   *   script          URL de un script con su propio banner (en lugar de feed)
+   *   holdMs          solo con script: ms que se espera antes de seguir con el
+   *                   popunder/PopAds, para que no se pisen con su intersticial
+   *   label           etiqueta del popup ("Amazon", "Recomendado"…); '' = sin etiqueta
+   *   cta             texto del botón del slider
+   *   popupCta        texto del botón del popup (por defecto = cta)
+   *   rel             rel de los enlaces
+   *   accent          color principal del popup y del slider
+   *   popup           false = solo slider
+   *   slider          false = solo popup
+   *   popupMs         ms que el popup se queda en pantalla (null = POPUP_AUTOCLOSE_MS)
+   *   closeOpensOffer true = al pulsar la ✕ se cierra el popup, sale el slider
+   *                   y se abre la oferta en una pestaña nueva
    *
    * Formato del JSON: un array (o { "items": [...] }) de objetos con
    *   title, image, url                obligatorios
    *   description, price, badge, cta   opcionales (badge y cta pisan los de la campaña)
-   * También se acepta el formato del feed de chollos
+   * También se acepta el formato de feed de producto de Awin
    * (product_name, merchant_image_url, aw_deep_link, display_price…).
    *
    * Ejemplo de JSON para tus webs:
@@ -149,7 +159,9 @@
     accent: '#2563eb',
     popup: true,
     slider: true,
-    holdMs: 8000
+    holdMs: 8000,
+    popupMs: null,          // ms que se ve el popup; null = CONFIG.CAMPAIGN.POPUP_AUTOCLOSE_MS
+    closeOpensOffer: false  // true = la ✕ cierra el popup y además abre la oferta
   };
 
   const CAMPAIGNS = [
@@ -183,7 +195,9 @@
       cta: 'Ver oferta',
       popupCta: 'Ver oferta en Amazon',
       rel: 'nofollow sponsored noopener',
-      accent: '#ff9900'
+      accent: '#ff9900',
+      popupMs: 15000,         // 15 s en pantalla
+      closeOpensOffer: true   // al cerrar: se cierra, sale el slider y se abre la oferta
     },
 
     // Por defecto (todos los países y todas las webs): banner de juegos de juegosboom.com
@@ -224,9 +238,9 @@
 
     CAMPAIGN: {
       ROTATION_MS: 8000,              // cada cuánto cambia el slider
-      POPUP_AUTOCLOSE_MS: 6000,       // tiempo que se ve el popup grande
-      POPUP_TTL_MS: 12 * HOUR,        // tras 12 h vuelve a salir el popup
-      SLIDER_CLOSED_TTL_MS: 2 * HOUR, // si cierra el slider, no vuelve a salir en 2 h
+      POPUP_AUTOCLOSE_MS: 6000,       // duración por defecto del popup (cada campaña puede usar popupMs)
+      POPUP_TTL_MS: 0,                // 0 = el popup sale en todas las páginas; p. ej. 12 * HOUR = una vez cada 12 h
+      SLIDER_CLOSED_TTL_MS: 0,        // 0 = el slider vuelve a salir aunque lo cierre; p. ej. 2 * HOUR
       FETCH_TIMEOUT_MS: 8000,
       IMAGE_TIMEOUT_MS: 8000,
       MAX_IMAGE_ATTEMPTS: 5           // elementos a probar si falla la imagen
@@ -234,7 +248,7 @@
 
     POPUNDER: {
       KEY: 'am_popunder',
-      TTL_MS: 12 * HOUR,
+      TTL_MS: 0,                      // 0 = popunder en cada página (primer clic); p. ej. 12 * HOUR
       ADSTERRA_POPUNDERS: ['https://benchform.org/1/a4e7557f2067c4c0f922d9747a61a17f'],
       ADSTERRA_SOCIAL: 'https://biomanos.org/14/e8e9237d7e6c9674010946d09842f465'
     },
@@ -434,6 +448,8 @@
   const flag = {
     get: (key) => store.get(key) === true || cookies.has(key),
     set: (key, ttl) => {
+      // TTL 0 = no recordar nada (si no, store.set la guardaría sin caducidad)
+      if (!(ttl > 0)) return;
       store.set(key, true, { ttl });
       cookies.set(key, '1', ttl);
     },
@@ -887,7 +903,8 @@
 
   /**
    * Convierte un elemento del JSON en { title, image, url, … } o null.
-   * Acepta el formato propio (title/image/url) y el del feed de chollos.
+   * Acepta el formato propio (title/image/url) y el de feed de producto de Awin
+   * (product_name, merchant_image_url, aw_deep_link, display_price…).
    */
   function normalizeItem(raw, campaign) {
     if (!raw || typeof raw !== 'object') return null;
@@ -1093,7 +1110,7 @@
         document.body.appendChild(overlay);
         void overlay.offsetWidth; // fuerza reflow para que la transición de entrada funcione
         overlay.classList.add('visible');
-        flag.set(this.keys(campaign).popup, CONFIG.CAMPAIGN.POPUP_TTL_MS);
+        flag.set(this.keys(campaign).popup, CONFIG.CAMPAIGN.POPUP_TTL_MS); // con TTL 0 no guarda nada
         this.log.step(`Popup visible: ${item.title}`);
 
         let closed = false;
@@ -1106,15 +1123,25 @@
           overlay.classList.remove('visible'); // animación de "hacerse pequeño"
           setTimeout(() => {
             overlay.remove();
-            resolve();
+            resolve(); // al resolver, run() muestra el slider
           }, 400);
         };
 
         const onKeyDown = (e) => { if (e.key === 'Escape') close('Escape'); };
-        const autoCloseTimer = setTimeout(() => close('automático'), CONFIG.CAMPAIGN.POPUP_AUTOCLOSE_MS);
+
+        // Duración: la de la campaña (popupMs) o la general
+        const visibleMs = campaign.popupMs || CONFIG.CAMPAIGN.POPUP_AUTOCLOSE_MS;
+        const autoCloseTimer = setTimeout(() => close('automático'), visibleMs);
 
         overlay.addEventListener('click', (e) => {
-          if (e.target.closest('#offer-close-btn')) return close('botón ✕');
+          if (e.target.closest('#offer-close-btn')) {
+            // Se abre dentro del propio clic para que el navegador no lo bloquee
+            if (campaign.closeOpensOffer) {
+              openInNewTab(item.url);
+              this.log.info(`Oferta abierta al cerrar: ${item.title}`);
+            }
+            return close('botón ✕');
+          }
           if (e.target === overlay) return close('clic fuera');
           if (e.target.closest('#offer-int-cta')) return close('clic en el botón'); // el enlace abre la página solo
           if (e.target.closest('#offer-interstitial')) {
@@ -1126,15 +1153,6 @@
       });
     },
 
-    /**
-     * Ejecuta una campaña. Nada se pinta hasta que el primer elemento (y su
-     * imagen) está cargado. El popup sale como mucho una vez cada POPUP_TTL_MS;
-     * el resto de páginas muestran directamente el slider.
-     *
-     * Resuelve cuando ya no hay popup en pantalla (slider visible, nada que
-     * mostrar o error), para que lo siguiente no coincida con el popup.
-     * Además lanza el evento 'appmanager:banner' por compatibilidad.
-     */
     /**
      * Campaña con script externo: lo carga y espera holdMs para que su
      * intersticial no coincida con el popunder ni con PopAds.
@@ -1148,6 +1166,15 @@
       return finish('script cargado');
     },
 
+    /**
+     * Ejecuta una campaña. Nada se pinta hasta que el primer elemento (y su
+     * imagen) está cargado. Con POPUP_TTL_MS = 0 el popup sale en todas las
+     * páginas; con TTL > 0, como mucho una vez cada POPUP_TTL_MS.
+     *
+     * Resuelve cuando ya no hay popup en pantalla (slider visible, nada que
+     * mostrar o error), para que lo siguiente no coincida con el popup.
+     * Además lanza el evento 'appmanager:banner' por compatibilidad.
+     */
     async run(campaign) {
       const log = this.log;
       const finish = (result) => {
@@ -1165,9 +1192,12 @@
 
       if (campaign.script) return this.runScript(campaign, finish);
 
+      // Con TTL 0 se ignoran las marcas (también las guardadas por versiones anteriores)
       const keys = this.keys(campaign);
-      const wantPopup = campaign.popup && !flag.get(keys.popup);
-      const wantSlider = campaign.slider && !flag.get(keys.sliderClosed);
+      const popupSeen = CONFIG.CAMPAIGN.POPUP_TTL_MS > 0 && flag.get(keys.popup);
+      const sliderClosed = CONFIG.CAMPAIGN.SLIDER_CLOSED_TTL_MS > 0 && flag.get(keys.sliderClosed);
+      const wantPopup = campaign.popup && !popupSeen;
+      const wantSlider = campaign.slider && !sliderClosed;
       log.step(`Campaña "${campaign.id}" → popup: ${wantPopup ? 'sí' : 'no (ya visto o desactivado)'}, slider: ${wantSlider ? 'sí' : 'no (cerrado o desactivado)'}`);
 
       if (!wantPopup && !wantSlider) return finish('nada que mostrar');
@@ -1207,7 +1237,10 @@
     init() {
       if (this.started) return true;
       if (!site.popunder) { this.log.debug('Desactivado en esta web.'); return false; }
-      if (store.get(CONFIG.POPUNDER.KEY)) { this.log.debug('Ya se abrió en las últimas horas.'); return false; }
+
+      // Con TTL 0 sale en cada página (se ignoran marcas antiguas)
+      const ttl = CONFIG.POPUNDER.TTL_MS;
+      if (ttl > 0 && store.get(CONFIG.POPUNDER.KEY)) { this.log.debug('Ya se abrió en las últimas horas.'); return false; }
       this.started = true;
       this.log.step('Popunder preparado para el primer clic.');
 
@@ -1215,9 +1248,9 @@
       const onClick = (e) => {
         if (isOwnUi(e.target)) return; // los clics en nuestros widgets no cuentan
         root.removeEventListener('click', onClick);
-        if (state.stopped || store.get(CONFIG.POPUNDER.KEY)) return;
+        if (state.stopped || (ttl > 0 && store.get(CONFIG.POPUNDER.KEY))) return;
         window.open(smartlinkUrl(), 'popunder', 'width=1024,height=768,resizable=1,toolbar=1,location=1,menubar=1,status=1,scrollbars=1');
-        store.set(CONFIG.POPUNDER.KEY, true, { ttl: CONFIG.POPUNDER.TTL_MS });
+        if (ttl > 0) store.set(CONFIG.POPUNDER.KEY, true, { ttl });
         this.log.info('Popunder abierto.');
       };
       root.addEventListener('click', onClick);
