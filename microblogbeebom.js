@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * APP MANAGER v3.1: PUBLICIDAD, AFILIADOS Y CAMPAÑAS (CHOLLOS / PROMOS PROPIAS)
+ * APP MANAGER v3.3: PUBLICIDAD, AFILIADOS Y CAMPAÑAS (CHOLLOS / PROMOS PROPIAS)
  * ============================================================================
  * Alojado en bitelchux.github.io, pero se ejecuta en el origen de cada web.
  *
@@ -11,29 +11,38 @@
  *  3. utm_source=chuscountry → redirección directa al smartlink.
  *  4. Webs adultas → verificación de edad.
  *  5. País: MOCK_LOCATION / ?mocklocation=XX → caché de sesión → Cloudflare
- *     (/cdn-cgi/trace) → zona horaria.
+ *     (/cdn-cgi/trace) → zona horaria. Con el país se calcula el tier (1, 2, 3).
  *  6. Campaña según dominio y país: ver CAMPAIGNS.
  *     Por defecto: España = chollos de Amazon (popup + slider);
  *     resto de países = banner de juegos de juegosboom.com.
  *  7. Después de la campaña: popunder / acciones aleatorias / PopAds,
  *     nunca a la vez que el popup.
  *
+ * Cambios v3.3:
+ *  - window.dontForceGameClick = true en una web → el banner de juegos nunca
+ *    abre el juego al cerrar (sin definir o false → se aplica closeOpen).
+ *    Se comprueba en el momento del clic y manda sobre ?am_closeopen=1.
+ *
+ * Cambios v3.2:
+ *  - closeOpen por campaña: probabilidad (0-1) por tier de país de abrir el
+ *    contenido cuando el usuario cierra el popup / banner. null = nunca.
+ *  - Funciona también con el banner de un script externo (juegosboom).
+ *  - Chollos de Amazon: ya no se fuerza el clic al cerrar.
+ *
  * Cambios v3.1:
- *  - TTL a 0 = el popup, el slider y el popunder salen en todas las páginas
- *    (se ignoran las marcas guardadas por versiones anteriores).
+ *  - TTL a 0 = el popup, el slider y el popunder salen en todas las páginas.
  *  - popupMs por campaña: duración del popup en pantalla.
- *  - closeOpensOffer por campaña: la ✕ cierra el popup, muestra el slider
- *    y abre la oferta en una pestaña nueva.
  *
  * Depurar desde la consola del navegador:
  *   AppManager.report()   → tabla con todas las decisiones tomadas
- *   AppManager.state      → país, campaña, motivo de AdSense, acciones…
+ *   AppManager.state      → país, tier, campaña, motivo de AdSense, acciones…
  *   AppManager.reset()    → borra las marcas guardadas (popup visto, popunder…)
  *
  * Parámetros de URL para pruebas (no hace falta tocar el código):
  *   ?mocklocation=US   simula el país (se mantiene en toda la sesión de la pestaña)
  *   ?mockadsense=1|0   simula que la página tiene / no tiene AdSense (ídem)
  *   ?mocklocation=off  quita la simulación (igual con mockadsense=off)
+ *   ?am_closeopen=1|0  fuerza que al cerrar se abra siempre (1) o nunca (0)
  *   ?am_debug=1        logs detallados
  *   ?am_reset=1        borra las marcas guardadas antes de empezar
  */
@@ -44,7 +53,7 @@
   if (window.__appManagerLoaded) return;
   window.__appManagerLoaded = true;
 
-  const VERSION = '3.1.0';
+  const VERSION = '3.3.0';
 
   /* ==========================================================================
    * 1. AJUSTES DE PRUEBA
@@ -101,7 +110,21 @@
   };
 
   /* ==========================================================================
-   * 3. CAMPAÑAS
+   * 3. TIERS DE PAÍS
+   * Se usan para la probabilidad de closeOpen. Los países que no estén en
+   * tier1 ni tier2 son tier3. Sin país detectado = 'unknown'.
+   * ======================================================================== */
+  const COUNTRY_TIERS = {
+    tier1: ['US', 'CA', 'GB', 'AU', 'NZ', 'IE', 'DE', 'FR', 'NL', 'BE', 'LU', 'AT', 'CH',
+            'SE', 'NO', 'DK', 'FI', 'IS'],
+    tier2: ['ES', 'IT', 'PT', 'JP', 'KR', 'SG', 'HK', 'TW', 'IL', 'AE', 'SA', 'QA', 'KW',
+            'BH', 'OM', 'PL', 'CZ', 'SK', 'SI', 'EE', 'LV', 'LT', 'GR', 'CY', 'MT', 'HR',
+            'HU', 'CL', 'UY', 'PR']
+    // tier3: el resto (MX, AR, CO, PE, EC, VE, BR, IN…)
+  };
+
+  /* ==========================================================================
+   * 4. CAMPAÑAS
    * Se usa la PRIMERA campaña activa que encaje con la web y el país.
    * Pon las específicas (por dominio o país) antes que las generales: la
    * última, sin filtros, es la que se usa para todo lo demás.
@@ -130,21 +153,23 @@
    *   popup           false = solo slider
    *   slider          false = solo popup
    *   popupMs         ms que el popup se queda en pantalla (null = POPUP_AUTOCLOSE_MS)
-   *   closeOpensOffer true = al pulsar la ✕ se cierra el popup, sale el slider
-   *                   y se abre la oferta en una pestaña nueva
+   *   closeOpen       null = cerrar solo cierra. Objeto = al cerrar, se abre el
+   *                   contenido con esta probabilidad (0 a 1) según el tier:
+   *     tier1, tier2, tier3, unknown   probabilidad por tier
+   *     Solo para campañas con script (banner externo):
+   *     linkMatch       texto que debe contener el enlace del banner (p. ej. 'juegosboom.com');
+   *                     sirve para reconocer el banner y sacar la URL del juego
+   *     fallbackUrl     URL si no se encuentra el enlace dentro del banner
+   *     bannerSelector  selector CSS exacto del banner (null = detección automática)
+   *     closeSelector   selector CSS exacto del botón de cerrar (null = automático)
+   *     linkSelector    selector CSS exacto del enlace del juego (null = automático)
+   *   En el banner externo, window.dontForceGameClick = true lo desactiva.
    *
    * Formato del JSON: un array (o { "items": [...] }) de objetos con
    *   title, image, url                obligatorios
    *   description, price, badge, cta   opcionales (badge y cta pisan los de la campaña)
    * También se acepta el formato de feed de producto de Awin
    * (product_name, merchant_image_url, aw_deep_link, display_price…).
-   *
-   * Ejemplo de JSON para tus webs:
-   *   [
-   *     { "title": "Juegos gratis sin descargar", "image": "https://juegosboom.com/img/promo.jpg",
-   *       "url": "https://juegosboom.com/", "description": "Cientos de juegos para móvil y PC",
-   *       "cta": "Jugar ahora" }
-   *   ]
    * ======================================================================== */
   const FEEDS = {
     CHOLLOS_ES: 'https://pbnstats.promocionesycolecciones.com/chollometro/json.php'
@@ -160,8 +185,8 @@
     popup: true,
     slider: true,
     holdMs: 8000,
-    popupMs: null,          // ms que se ve el popup; null = CONFIG.CAMPAIGN.POPUP_AUTOCLOSE_MS
-    closeOpensOffer: false  // true = la ✕ cierra el popup y además abre la oferta
+    popupMs: null,     // ms que se ve el popup; null = CONFIG.CAMPAIGN.POPUP_AUTOCLOSE_MS
+    closeOpen: null    // null = cerrar no abre nada
   };
 
   const CAMPAIGNS = [
@@ -171,22 +196,12 @@
       countries: ['MX', 'AR', 'CO', 'CL', 'PE'],
       feed: 'https://bitelchux.github.io/promos/latam.json',
       label: 'Te recomendamos',
-      cta: 'Visitar'
+      cta: 'Visitar',
+      closeOpen: { tier1: 0, tier2: 0.3, tier3: 0.5, unknown: 0.3 }
     },
     */
 
-    /* Ejemplo: una web concreta con su propio JSON, para cualquier país
-    {
-      id: 'promo-docentestic',
-      sites: ['docentestic.es'],
-      feed: 'https://bitelchux.github.io/promos/docentestic.json',
-      label: 'Más recursos',
-      cta: 'Ver',
-      accent: '#16a34a'
-    },
-    */
-
-    // España: chollos de Amazon en todas las webs
+    // España: chollos de Amazon en todas las webs (sin clic forzado al cerrar)
     {
       id: 'chollos-es',
       countries: ['ES'],
@@ -196,20 +211,31 @@
       popupCta: 'Ver oferta en Amazon',
       rel: 'nofollow sponsored noopener',
       accent: '#ff9900',
-      popupMs: 15000,         // 15 s en pantalla
-      closeOpensOffer: true   // al cerrar: se cierra, sale el slider y se abre la oferta
+      popupMs: 15000,   // 15 s en pantalla
+      closeOpen: null   // cerrar solo cierra (políticas de Amazon Afiliados / Awin)
     },
 
     // Por defecto (todos los países y todas las webs): banner de juegos de juegosboom.com
     {
       id: 'juegosboom',
       script: 'https://juegosboom.com/bannergames/juegoaleatorio.js?lang=es',
-      holdMs: 8000
+      holdMs: 8000,
+      closeOpen: {
+        tier1: 0.2,       // 20 % de los cierres abren el juego
+        tier2: 0.4,
+        tier3: 0.6,
+        unknown: 0.4,
+        linkMatch: 'juegosboom.com',
+        fallbackUrl: 'https://juegosboom.com/',
+        bannerSelector: null,
+        closeSelector: null,
+        linkSelector: null
+      }
     }
   ];
 
   /* ==========================================================================
-   * 4. CONFIGURACIÓN GENERAL
+   * 5. CONFIGURACIÓN GENERAL
    * ======================================================================== */
   const SMARTLINK = {
     MAINSTREAM: 'https://auctionr.org/4/ca6fe018d69873f98382f717bc646ca6',
@@ -239,7 +265,7 @@
     CAMPAIGN: {
       ROTATION_MS: 8000,              // cada cuánto cambia el slider
       POPUP_AUTOCLOSE_MS: 6000,       // duración por defecto del popup (cada campaña puede usar popupMs)
-      POPUP_TTL_MS: 0,                // 0 = el popup sale en todas las páginas; p. ej. 12 * HOUR = una vez cada 12 h
+      POPUP_TTL_MS: 0,                // 0 = el popup sale en todas las páginas; p. ej. 12 * HOUR
       SLIDER_CLOSED_TTL_MS: 0,        // 0 = el slider vuelve a salir aunque lo cierre; p. ej. 2 * HOUR
       FETCH_TIMEOUT_MS: 8000,
       IMAGE_TIMEOUT_MS: 8000,
@@ -257,7 +283,7 @@
   };
 
   /* ==========================================================================
-   * 5. ACCIONES ALEATORIAS
+   * 6. ACCIONES ALEATORIAS
    * Se ejecutan fuera de España (o en España en webs con actionsInSpain), siempre
    * después de la campaña. Se elige una al azar según su peso; si no aplica,
    * se prueba otra. Peso 0 = desactivada.
@@ -265,7 +291,6 @@
    * ======================================================================== */
   const ACTION_WEIGHTS = {
     smartlink: 1      // popunder del smartlink en el primer clic
-    // El banner de juegosboom ya no es una acción: es la campaña por defecto (CAMPAIGNS)
   };
 
   /* ==========================================================================
@@ -333,13 +358,15 @@
     version: VERSION,
     host: BARE_HOST,
     siteConfig: site.configKey,
-    mock: { location: null, adsense: null },
+    mock: { location: null, adsense: null, closeOpen: null },
     country: null,
     countrySource: null,
+    tier: null,            // 'tier1' | 'tier2' | 'tier3' | 'unknown'
     adsense: null,         // motivo por el que se detectó AdSense, o null
     stopped: false,        // true = se ha parado toda la publicidad
     campaign: null,
     campaignResult: null,
+    closeOpens: [],        // decisiones de "abrir al cerrar"
     actions: []
   };
 
@@ -484,6 +511,35 @@
     img.onerror = () => { clearTimeout(timer); reject(new Error('Error cargando imagen')); };
     img.src = src;
   });
+
+  /* ==========================================================================
+   * TIER Y "ABRIR AL CERRAR"
+   * ======================================================================== */
+  function countryTier(country) {
+    if (!country) return 'unknown';
+    if (COUNTRY_TIERS.tier1.includes(country)) return 'tier1';
+    if (COUNTRY_TIERS.tier2.includes(country)) return 'tier2';
+    return 'tier3';
+  }
+
+  /**
+   * Decide al azar si, al cerrar, se abre el contenido de la campaña.
+   * Usa la probabilidad del tier del visitante (campaign.closeOpen[tier]).
+   * ?am_closeopen=1|0 fuerza el resultado para pruebas.
+   */
+  function rollCloseOpen(campaign, log) {
+    const cfg = campaign.closeOpen;
+    if (!cfg) return false;
+
+    const tier = state.tier || 'unknown';
+    let p = Math.min(1, Math.max(0, Number(cfg[tier]) || 0));
+    if (state.mock.closeOpen !== null) p = state.mock.closeOpen ? 1 : 0;
+
+    const open = Math.random() < p;
+    state.closeOpens.push({ campaign: campaign.id, tier, probability: p, opened: open });
+    log.info(`Al cerrar (${tier}, probabilidad ${Math.round(p * 100)} %): ${open ? 'se abre el contenido' : 'no se abre'}`);
+    return open;
+  }
 
   /* ==========================================================================
    * ADSENSE
@@ -988,6 +1044,89 @@
     return { next, get size() { return items.length; } };
   }
 
+  /* ==========================================================================
+   * BANNER EXTERNO (juegosboom u otro script): "ABRIR AL CERRAR"
+   * El banner lo pinta un script ajeno, así que se detecta al hacer clic:
+   *   1. El elemento pulsado (o uno de sus 3 padres) parece un botón de cerrar.
+   *   2. Subiendo desde ahí hay un contenedor fijo/sticky que contiene un
+   *      enlace con linkMatch (p. ej. juegosboom.com) → es el banner.
+   *   3. Si la web no tiene window.dontForceGameClick = true, con la
+   *      probabilidad del tier se abre el enlace del juego.
+   * Si la detección automática falla, rellena bannerSelector / closeSelector /
+   * linkSelector en la campaña con los selectores exactos.
+   * Limitación: si el banner va dentro de un <iframe>, sus clics no llegan aquí.
+   * ======================================================================== */
+  const externalBanner = {
+    log: createLog('banner externo'),
+    handled: new WeakSet(),   // cada banner solo se evalúa una vez
+
+    /** Busca dentro del banner (y de su shadow DOM, si lo tiene) */
+    query(root, selector) {
+      return root.shadowRoot?.querySelector(selector) || root.querySelector(selector);
+    },
+
+    isCloseEl(el, cfg) {
+      if (cfg.closeSelector) return !!el.matches?.(cfg.closeSelector);
+      const attrs = [el.id, el.getAttribute?.('class'), el.getAttribute?.('aria-label'), el.getAttribute?.('title')]
+        .filter(Boolean).join(' ');
+      if (/close|cerrar|dismiss|cancel/i.test(attrs)) return true;
+      const txt = (el.textContent || '').trim();
+      return txt.length <= 7 && /^(×|✕|✖|x|cerrar|close)$/i.test(txt);
+    },
+
+    isBanner(el, cfg) {
+      if (isOwnUi(el)) return false;
+      if (cfg.bannerSelector) return !!el.matches?.(cfg.bannerSelector);
+      const pos = getComputedStyle(el).position;
+      if (pos !== 'fixed' && pos !== 'sticky') return false;
+      return cfg.linkMatch ? !!this.query(el, `a[href*="${cfg.linkMatch}"]`) : true;
+    },
+
+    findUrl(root, cfg) {
+      const link = (cfg.linkSelector && this.query(root, cfg.linkSelector))
+        || (cfg.linkMatch && this.query(root, `a[href*="${cfg.linkMatch}"]`))
+        || this.query(root, 'a[href^="http"]');
+      return link?.href || cfg.fallbackUrl || null;
+    },
+
+    /** Activa la escucha para la campaña (antes de cargar su script) */
+    watch(campaign) {
+      const cfg = campaign.closeOpen;
+      if (!cfg) return;
+      this.log.debug(`"Abrir al cerrar" activo para ${campaign.id}`, cfg);
+
+      // Fase de captura en window: se ejecuta antes que el propio banner,
+      // aunque este pare la propagación del clic
+      window.addEventListener('click', (e) => {
+        if (state.stopped || !e.isTrusted) return;
+        const path = e.composedPath().filter(n => n.nodeType === 1);
+
+        const closeIdx = path.slice(0, 4).findIndex(el => this.isCloseEl(el, cfg));
+        if (closeIdx < 0) return;
+
+        const root = path.slice(closeIdx).find(el => el !== document.body && el !== document.documentElement && this.isBanner(el, cfg));
+        if (!root || this.handled.has(root)) return;
+        this.handled.add(root);
+
+        this.log.info('Cierre del banner externo detectado.', root);
+
+        // La web puede desactivarlo con window.dontForceGameClick = true
+        if (window.dontForceGameClick === true) {
+          state.closeOpens.push({ campaign: campaign.id, tier: state.tier, opened: false, reason: 'dontForceGameClick' });
+          return this.log.info('window.dontForceGameClick = true → no se abre el juego al cerrar.');
+        }
+
+        if (!rollCloseOpen(campaign, this.log)) return;
+
+        const url = this.findUrl(root, cfg);
+        if (!url) return this.log.warn('No se encontró la URL del juego ni fallbackUrl.');
+        openInNewTab(url); // dentro del clic: el navegador no lo bloquea
+        e.amOpened = true; // el popunder no usa este clic
+        this.log.step(`Abierto al cerrar: ${url}`);
+      }, true);
+    }
+  };
+
   const campaignUi = {
     log: createLog('campaña'),
     started: false,
@@ -1135,11 +1274,8 @@
 
         overlay.addEventListener('click', (e) => {
           if (e.target.closest('#offer-close-btn')) {
-            // Se abre dentro del propio clic para que el navegador no lo bloquee
-            if (campaign.closeOpensOffer) {
-              openInNewTab(item.url);
-              this.log.info(`Oferta abierta al cerrar: ${item.title}`);
-            }
+            // Solo si la campaña tiene closeOpen (chollos-es no lo tiene)
+            if (rollCloseOpen(campaign, this.log)) openInNewTab(item.url);
             return close('botón ✕');
           }
           if (e.target === overlay) return close('clic fuera');
@@ -1160,6 +1296,7 @@
     async runScript(campaign, finish) {
       if (isStopped()) return finish('parada por AdSense');
       this.log.step(`Campaña "${campaign.id}" → cargando script propio.`);
+      externalBanner.watch(campaign); // "abrir al cerrar", si la campaña lo tiene
       const script = loadScript(campaign.script);
       script.onerror = () => this.log.error(`No se pudo cargar ${campaign.script}`);
       if (campaign.holdMs > 0) await wait(campaign.holdMs);
@@ -1246,7 +1383,8 @@
 
       const root = document.documentElement;
       const onClick = (e) => {
-        if (isOwnUi(e.target)) return; // los clics en nuestros widgets no cuentan
+        // Los clics en nuestros widgets, o que ya abrieron el juego al cerrar, no cuentan
+        if (isOwnUi(e.target) || e.amOpened) return;
         root.removeEventListener('click', onClick);
         if (state.stopped || (ttl > 0 && store.get(CONFIG.POPUNDER.KEY))) return;
         window.open(smartlinkUrl(), 'popunder', 'width=1024,height=768,resizable=1,toolbar=1,location=1,menubar=1,status=1,scrollbars=1');
@@ -1448,9 +1586,9 @@
   /**
    * Simulaciones. El parámetro de URL se guarda en la sesión de la pestaña,
    * así sigue activo al navegar por otras páginas de la web.
-   * ?mocklocation=off / ?mockadsense=off lo quitan.
+   * ?mocklocation=off / ?mockadsense=off / ?am_closeopen=off lo quitan.
    */
-  const MOCK_KEYS = { location: 'am_mock_location', adsense: 'am_mock_adsense' };
+  const MOCK_KEYS = { location: 'am_mock_location', adsense: 'am_mock_adsense', closeOpen: 'am_mock_closeopen' };
 
   function readMockParam(param, key) {
     const raw = QUERY.get(param);
@@ -1464,15 +1602,17 @@
     return value;
   }
 
+  /** '1'/'true' → true, '0'/'false' → false, otro → fallback */
+  const parseBool = (v, fallback = null) =>
+    (v === '1' || v === 'true') ? true : (v === '0' || v === 'false') ? false : fallback;
+
   function readMocks() {
     const loc = readMockParam('mocklocation', MOCK_KEYS.location);
     state.mock.location = loc ? loc.toUpperCase()
       : (MOCK_LOCATION ? String(MOCK_LOCATION).toUpperCase() : null);
 
-    const ads = readMockParam('mockadsense', MOCK_KEYS.adsense);
-    state.mock.adsense = (ads === '1' || ads === 'true') ? true
-      : (ads === '0' || ads === 'false') ? false
-      : MOCK_ADSENSE;
+    state.mock.adsense = parseBool(readMockParam('mockadsense', MOCK_KEYS.adsense), MOCK_ADSENSE);
+    state.mock.closeOpen = parseBool(readMockParam('am_closeopen', MOCK_KEYS.closeOpen));
   }
 
   async function init() {
@@ -1483,6 +1623,8 @@
     log.step(`AppManager v${VERSION} en ${BARE_HOST} (config: ${site.configKey || 'por defecto'})`);
     if (state.mock.location) log.warn(`País SIMULADO: ${state.mock.location} (quítalo con ?mocklocation=off)`);
     if (state.mock.adsense !== null) log.warn(`AdSense SIMULADO: ${state.mock.adsense ? 'sí' : 'no'}`);
+    if (state.mock.closeOpen !== null) log.warn(`"Abrir al cerrar" FORZADO: ${state.mock.closeOpen ? 'siempre' : 'nunca'} (quítalo con ?am_closeopen=off)`);
+    if (window.dontForceGameClick === true) log.info('window.dontForceGameClick = true: el banner de juegos no abrirá el juego al cerrar.');
     if (QUERY.has('am_reset')) resetStoredFlags();
 
     // 1. Siempre
@@ -1508,12 +1650,13 @@
     // 4. Edad
     if (site.adult) await ageGate.ensure();
 
-    // 5. País
+    // 5. País y tier
     const { country, source } = await geo.getCountry();
     state.country = country;
     state.countrySource = source;
+    state.tier = countryTier(country);
     window.cfpais = country === 'ES' ? 'spain' : (country || undefined); // compatibilidad
-    createLog('geo').step(`País: ${country || 'desconocido'} (${source})`);
+    createLog('geo').step(`País: ${country || 'desconocido'} (${source}), ${state.tier}`);
 
     if (isStopped()) return;
 
