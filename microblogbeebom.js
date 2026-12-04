@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * APP MANAGER v3.3: PUBLICIDAD, AFILIADOS Y CAMPAÑAS (CHOLLOS / PROMOS PROPIAS)
+ * APP MANAGER v3.3.1: PUBLICIDAD, AFILIADOS Y CAMPAÑAS (CHOLLOS / PROMOS PROPIAS)
  * ============================================================================
  * Alojado en bitelchux.github.io, pero se ejecuta en el origen de cada web.
  *
@@ -8,6 +8,7 @@
  *  1. Siempre: tags de afiliado de Amazon y analíticas.
  *  2. Si la página tiene AdSense → no se ejecuta NADA de publicidad.
  *     Si AdSense aparece más tarde, se retiran nuestros widgets.
+ *     Excepción: las webs de NO_ADSENSE_HOSTS se tratan siempre como sin AdSense.
  *  3. utm_source=chuscountry → redirección directa al smartlink.
  *  4. Webs adultas → verificación de edad.
  *  5. País: MOCK_LOCATION / ?mocklocation=XX → caché de sesión → Cloudflare
@@ -17,6 +18,10 @@
  *     resto de países = banner de juegos de juegosboom.com.
  *  7. Después de la campaña: popunder / acciones aleatorias / PopAds,
  *     nunca a la vez que el popup.
+ *
+ * Cambios v3.3.1:
+ *  - NO_ADSENSE_HOSTS: webs donde nunca se detecta AdSense (infoenbolas.com,
+ *    con y sin www). Manda sobre la detección real y sobre ?mockadsense=1.
  *
  * Cambios v3.3:
  *  - window.dontForceGameClick = true en una web → el banner de juegos nunca
@@ -53,7 +58,7 @@
   if (window.__appManagerLoaded) return;
   window.__appManagerLoaded = true;
 
-  const VERSION = '3.3.0';
+  const VERSION = '3.3.1';
 
   /* ==========================================================================
    * 1. AJUSTES DE PRUEBA
@@ -64,6 +69,13 @@
 
   /** true = simula AdSense, false = ignora el AdSense real, null = detección real */
   const MOCK_ADSENSE = null;
+
+  /**
+   * Webs donde SIEMPRE se considera que no hay AdSense (equivale a MOCK_ADSENSE = false).
+   * Coincidencia exacta sin "www.": cubre dominio.com y www.dominio.com, no subdominios.
+   * Manda sobre ?mockadsense=1.
+   */
+  const NO_ADSENSE_HOSTS = ['infoenbolas.com'];
 
   /** Logs detallados (también con ?am_debug=1) */
   const DEBUG_MODE = false;
@@ -337,6 +349,11 @@
   const HOST = window.location.hostname.toLowerCase();
   const BARE_HOST = HOST.replace(/^www\./, '');
 
+  /** ¿Esta web está forzada a "sin AdSense"? (exacto, con o sin www) */
+  const FORCE_NO_ADSENSE = NO_ADSENSE_HOSTS
+    .map(d => d.toLowerCase().replace(/^www\./, ''))
+    .includes(BARE_HOST);
+
   /** ¿El host actual es alguno de estos dominios o un subdominio suyo? */
   const hostMatches = (domains) => domains.some(d => {
     const bare = d.toLowerCase().replace(/^www\./, '');
@@ -359,6 +376,7 @@
     host: BARE_HOST,
     siteConfig: site.configKey,
     mock: { location: null, adsense: null, closeOpen: null },
+    forceNoAdsense: FORCE_NO_ADSENSE, // true = web en NO_ADSENSE_HOSTS
     country: null,
     countrySource: null,
     tier: null,            // 'tier1' | 'tier2' | 'tier3' | 'unknown'
@@ -552,6 +570,7 @@
    *   <script src="…pagead2.googlesyndication.com…">, <ins class="adsbygoogle">,
    *   <meta name="google-adsense-account">, iframes aswift_*
    * Si aparece más tarde (carga diferida), se retiran nuestros widgets.
+   * Las webs de NO_ADSENSE_HOSTS nunca dan positivo (mock.adsense = false).
    * ======================================================================== */
   const ADSENSE_SELECTOR = [
     'script[src*="pagead2.googlesyndication.com"]',
@@ -1613,6 +1632,9 @@
 
     state.mock.adsense = parseBool(readMockParam('mockadsense', MOCK_KEYS.adsense), MOCK_ADSENSE);
     state.mock.closeOpen = parseBool(readMockParam('am_closeopen', MOCK_KEYS.closeOpen));
+
+    // Webs forzadas a "sin AdSense": ignora la detección real y la simulación por URL
+    if (FORCE_NO_ADSENSE) state.mock.adsense = false;
   }
 
   async function init() {
@@ -1622,7 +1644,11 @@
 
     log.step(`AppManager v${VERSION} en ${BARE_HOST} (config: ${site.configKey || 'por defecto'})`);
     if (state.mock.location) log.warn(`País SIMULADO: ${state.mock.location} (quítalo con ?mocklocation=off)`);
-    if (state.mock.adsense !== null) log.warn(`AdSense SIMULADO: ${state.mock.adsense ? 'sí' : 'no'}`);
+    if (FORCE_NO_ADSENSE) {
+      log.info('Web en NO_ADSENSE_HOSTS: se considera siempre sin AdSense.');
+    } else if (state.mock.adsense !== null) {
+      log.warn(`AdSense SIMULADO: ${state.mock.adsense ? 'sí' : 'no'}`);
+    }
     if (state.mock.closeOpen !== null) log.warn(`"Abrir al cerrar" FORZADO: ${state.mock.closeOpen ? 'siempre' : 'nunca'} (quítalo con ?am_closeopen=off)`);
     if (window.dontForceGameClick === true) log.info('window.dontForceGameClick = true: el banner de juegos no abrirá el juego al cerrar.');
     if (QUERY.has('am_reset')) resetStoredFlags();
@@ -1631,7 +1657,7 @@
     affiliate.watch();
     loadAnalytics();
 
-    // 2. AdSense: si está, no se hace nada más
+    // 2. AdSense: si está, no se hace nada más (en NO_ADSENSE_HOSTS nunca)
     const adsenseReason = adsense.detect();
     if (adsenseReason) {
       adsense.stop(adsenseReason);
