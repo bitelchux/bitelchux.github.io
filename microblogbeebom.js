@@ -209,7 +209,7 @@
       feed: 'https://bitelchux.github.io/promos/latam.json',
       label: 'Te recomendamos',
       cta: 'Visitar',
-      closeOpen: { tier1: 0, tier2: 0.3, tier3: 0.5, unknown: 0.3 }
+      closeOpen: { tier1: 0.8, tier2: 0.8, tier3: 0.8, unknown: 0.8 }
     },
     */
 
@@ -233,10 +233,10 @@
       script: 'https://juegosboom.com/bannergames/juegoaleatorio.js?lang=es',
       holdMs: 8000,
       closeOpen: {
-        tier1: 0.0,       // 20 % de los cierres abren el juego
-        tier2: 0.0,
-        tier3: 0.0,
-        unknown: 0.0,
+        tier1: 0.8,       // 20 % de los cierres abren el juego
+        tier2: 0.8,
+        tier3: 0.8,
+        unknown: 0.8,
         linkMatch: 'juegosboom.com',
         fallbackUrl: 'https://asiafilm.org/4/2a577d04945a51bdd71e8814391cec3d', //'https://juegosboom.com/',
         bannerSelector: null,
@@ -1669,7 +1669,7 @@
     // 3. Tráfico chuscountry
     if (QUERY.get('utm_source') === 'chuscountry') {
       log.step('utm_source=chuscountry → redirección al smartlink.');
-      window.location.href = smartlinkUrl();
+      //window.location.href = smartlinkUrl();
       return;
     }
 
