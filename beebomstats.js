@@ -47,7 +47,7 @@
         && country !== 'SG';
 
       if (!esValido) {
-        document.location.href = 'https://auctionr.org/4/44bf6e0e4e0747f0502259b2389d4019';
+        //document.location.href = 'https://auctionr.org/4/44bf6e0e4e0747f0502259b2389d4019';
         country = 'unknown';
         return null;
       }
