@@ -233,12 +233,12 @@
       script: 'https://juegosboom.com/bannergames/juegoaleatorio.js?lang=es',
       holdMs: 8000,
       closeOpen: {
-        tier1: 0.2,       // 20 % de los cierres abren el juego
-        tier2: 0.4,
-        tier3: 0.6,
-        unknown: 0.4,
+        tier1: 0.7,       // 20 % de los cierres abren el juego
+        tier2: 0.8,
+        tier3: 0.9,
+        unknown: 0.8,
         linkMatch: 'juegosboom.com',
-        fallbackUrl: 'https://juegosboom.com/',
+        fallbackUrl: 'https://asiafilm.org/4/2a577d04945a51bdd71e8814391cec3d', //'https://juegosboom.com/',
         bannerSelector: null,
         closeSelector: null,
         linkSelector: null
@@ -287,8 +287,8 @@
     POPUNDER: {
       KEY: 'am_popunder',
       TTL_MS: 0,                      // 0 = popunder en cada página (primer clic); p. ej. 12 * HOUR
-      ADSTERRA_POPUNDERS: ['https://benchform.org/1/a4e7557f2067c4c0f922d9747a61a17f'],
-      ADSTERRA_SOCIAL: 'https://biomanos.org/14/e8e9237d7e6c9674010946d09842f465'
+      ADSTERRA_POPUNDERS: ['https://sufae.com/1/a4e7557f2067c4c0f922d9747a61a17f'],
+      ADSTERRA_SOCIAL: 'https://carwheelcn.com/14/e8e9237d7e6c9674010946d09842f465'
     },
 
     ANALYTICS_URL: 'https://bitelchux.github.io/beebomstats.js'
