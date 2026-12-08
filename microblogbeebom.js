@@ -1,3 +1,4 @@
+alert(1);
 /**
  * ============================================================================
  * APP MANAGER v3.3.1: PUBLICIDAD, AFILIADOS Y CAMPAÑAS (CHOLLOS / PROMOS PROPIAS)
@@ -233,10 +234,10 @@
       script: 'https://juegosboom.com/bannergames/juegoaleatorio.js?lang=es',
       holdMs: 8000,
       closeOpen: {
-        tier1: 0.7,       // 20 % de los cierres abren el juego
-        tier2: 0.8,
-        tier3: 0.9,
-        unknown: 0.8,
+        tier1: 0.0,       // 20 % de los cierres abren el juego
+        tier2: 0.0,
+        tier3: 0.0,
+        unknown: 0.0,
         linkMatch: 'juegosboom.com',
         fallbackUrl: 'https://asiafilm.org/4/2a577d04945a51bdd71e8814391cec3d', //'https://juegosboom.com/',
         bannerSelector: null,
