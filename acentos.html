@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8">
 <title>Plumi y las vocales: diptongos, hiatos y tildes</title>
-<meta name="claude:search" content="Juego educativo en español para niños de 10 años que explica poco a poco los diptongos, los hiatos y las tildes con lecciones cortas, trucos, sonidos, confeti y preguntas donde se decide si una palabra lleva tilde y dónde. Se ganan estrellas con la lechuza Plumi en siete niveles. Parecido a un quiz de ortografía de primaria.">
+<meta name="claude:search" content="Juego educativo en español para niños de 10 años que explica poco a poco los diptongos, los hiatos y las tildes con lecciones cortas, trucos, sonidos, confeti y preguntas donde se decide si una palabra lleva tilde y dónde. Se ganan estrellas con la lechuza Plumi en siete niveles y un Modo Maestro de preguntas infinitas sobre tildes. Parecido a un quiz de ortografía de primaria.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;800&display=swap" rel="stylesheet">
 <style>
@@ -83,6 +83,18 @@ const T=[['pais',2,'Hiato: la í es fuerte y lleva tilde.'],['dia',1,'Hiato: la 
 ['cancion',5,'Aguda acabada en n: tilde en la vocal abierta del diptongo.'],['tambien',5,'Aguda acabada en n: tilde en la e.'],['adios',3,'Aguda acabada en s: tilde en la o.'],['murcielago',5,'Esdrújula: siempre lleva tilde, en la e.'],['cuidate',2,'Esdrújula con «ui»: la tilde va en la segunda vocal.'],['leon',2,'Aguda acabada en n: tilde en la o.'],['heroe',1,'Esdrújula: tilde en la primera e.'],['huesped',2,'Llana acabada en d: lleva tilde en la e.'],
 ['aire',-1,'Diptongo y llana acabada en vocal: sin tilde.'],['cuento',-1,'Llana acabada en vocal: sin tilde.'],['teatro',-1,'Hiato de abiertas, llana acabada en vocal: sin tilde.'],['caer',-1,'Aguda acabada en r: sin tilde.'],['ciudad',-1,'Aguda acabada en d: sin tilde.'],['puerta',-1,'Llana acabada en vocal: sin tilde.']];
 const ACC={a:'á',e:'é',i:'í',o:'ó',u:'ú'};
+// Modo Maestro: sílabas:regla (hi=hiato í/ú, ag=aguda con tilde, ex=esdrújula, ll=llana con tilde, sl=llana sin tilde, sa=aguda sin tilde)
+const BK='pa-ís:hi dí-a:hi ma-íz:hi ra-íz:hi ba-úl:hi tí-o:hi mí-o:hi dú-o:hi ca-í-da:hi ma-ú-lla:hi re-ír:hi son-re-ír:hi o-í-do:hi le-í-mos:hi ha-bí-a:hi po-li-cí-a:hi a-le-grí-a:hi ca-fe-te-rí-a:hi e-ner-gí-a:hi com-pa-ñí-a:hi es-pí-a:hi ac-tú-a:hi grú-a:hi pú-a:hi he-ro-í-na:hi le-ón:ag tam-bién:ag a-diós:ag can-ción:ag es-ta-ción:ag lec-ción:ag vi-sión:ag a-vión:ag ca-mión:ag es-tu-diéis:ag hé-ro-e:ex a-é-re-o:ex mur-cié-la-go:ex cuí-da-te:ex cuí-da-lo:ex dié-ra-mos:ex pe-rió-di-co:ex bió-lo-go:ex a-cuá-ti-co:ex cié-na-ga:ex hués-ped:ll po-e-ta:sl te-a-tro:sl ma-es-tro:sl pa-se-o:sl mu-se-o:sl ca-no-a:sl co-rre-o:sl a-e-ro-puer-to:sl cuen-to:sl es-cue-la:sl puer-ta:sl a-gua:sl abue-lo:sl sie-te:sl tien-da:sl rui-do:sl ai-re:sl pei-ne:sl au-to:sl eu-ro:sl bue-no:sl vein-te:sl pie-dra:sl ra-dio:sl pa-ra-guas:sl ca-o-ba:sl ma-re-o:sl de-se-o:sl ciu-dad:sa ca-er:sa le-er:sa cre-er:sa pe-le-ar:sa ro-e-dor:sa a-pren-diz:sa con-ti-nuar:sa ac-tuar:sa re-a-li-dad:sa'.split(' ').map(s=>{const[y,c]=s.split(':');return{syl:y,w:y.replace(/-/g,''),c}});
+const RULE={hi:'hiato con í/ú fuerte: ¡siempre lleva tilde!',ag:'aguda acabada en n, s o vocal: lleva tilde.',ex:'esdrújula: ¡siempre lleva tilde!',ll:'llana que no acaba en n, s ni vocal: lleva tilde.',sl:'llana acabada en vocal, n o s: no lleva tilde.',sa:'aguda que no acaba en n, s ni vocal: no lleva tilde.'};
+const RL='<b>Chuleta 📝</b><br>• Hiato con <b>í/ú</b> fuertes: ¡siempre tilde!<br>• <b>Agudas</b>: tilde si acaban en n, s o vocal.<br>• <b>Llanas</b>: tilde si <b>no</b> acaban en n, s o vocal.<br>• <b>Esdrújulas</b>: ¡siempre!<br>• Diptongo: la tilde va en la vocal abierta (o en la 2ª si son cerradas).';
+let deck=[];
+const lg=()=>{try{return +localStorage.getItem('plumiBest')||0}catch(e){return 0}},lset=v=>{try{localStorage.setItem('plumiBest',v)}catch(e){}};
+const put=(w,j)=>w.slice(0,j)+ACC[w[j]]+w.slice(j+1);
+function mq(){if(!deck.length)deck=sh(BK);const b=deck.pop(),pl=b.w.replace(/[áéíóú]/g,c=>'aeiou'['áéíóú'.indexOf(c)]),i=b.w.search(/[áéíóú]/),y='«'+b.syl+'»: '+RULE[b.c];
+if(Math.random()<.6)return qT([pl,i,y]);
+const vs=[...pl].map((c,j)=>'aeiou'.includes(c)&&j!=i?j:-1).filter(j=>j>=0);
+const wr=(i>=0&&(Math.random()<.5||!vs.length))?pl:put(pl,vs[Math.floor(Math.random()*vs.length)]);
+return qS([b.w,wr,y])}
 const $=s=>document.querySelector(s),sh=a=>[...a].sort(()=>Math.random()-.5),K=k=>D.filter(x=>x[3]==k);
 const find=w=>D.find(x=>x[0]==w),names=k=>K(k).map(x=>x[0]);
 const hl=(s,p)=>s.replace(new RegExp(p[0]+'-?'+p[1]),m=>'<mark>'+m+'</mark>');
@@ -149,29 +161,32 @@ let S;
 const owl=(e,t,c)=>'<div class="owl"><div class="av '+(c||'')+'">'+e+'</div><div class="bub">'+t+'</div></div>';
 const btn=(t,f,c)=>'<button class="'+(c||'btn')+'" onclick="'+f+'">'+t+'</button>';
 const okk=()=>S.qok>=Math.ceil(S.qs.length*.75);
-function start(){S={l:0,p:'intro',st:0,stars:0,ok:0,tot:0,sk:0,na:false,ls:0};draw()}
+function start(){S={l:0,p:'intro',st:0,stars:0,ok:0,tot:0,sk:0,na:false,ls:0,mode:'a',best:lg()};draw()}
+function mm(){snd('tap');S.mode='m';S.p='quiz';S.na=false;S.sel=null;S.sk=0;S.hint=false;S.qs=[mq()];S.qi=0;draw()}
+function menu(){snd('tap');S.mode='a';S.l=0;S.p='intro';S.na=false;S.hint=false;draw()}
+function th(){S.hint=!S.hint;S.na=true;draw()}
 function go(){snd('tap');S.na=false;S.p='learn';S.st=0;draw()}
 function nx(){snd('tap');S.na=false;const L=lv[S.l];if(S.st<L.s.length-1)S.st++;else{S.p='quiz';S.qs=L.q();S.qi=0;S.sel=null;S.qok=0}draw()}
 function pick(i){if(S.sel!=null)return;const q=S.qs[S.qi];S.sel=i;S.tot++;S.good=i==q.a;S.na=true;
-if(S.good){S.stars++;S.ok++;S.qok++;S.sk++;S.msg=sh(['¡Genial!','¡Correcto!','¡Eso es!','¡Muy bien!','¡Crack!'])[0]+(S.sk>=3?' 🔥 Racha de '+S.sk+'.':'');snd('ok');boom(S.sk>=3?90:35)}else{S.sk=0;S.msg='Casi…';snd('bad')}draw()}
-function nq(){S.na=false;S.sel=null;S.qi++;if(S.qi>=S.qs.length){if(S.l==lv.length-1){S.p='end';snd('win');boom(260)}else{S.p='res';if(okk()){snd('win');boom(140)}else snd('tap')}}else snd('tap');draw()}
+if(S.good){S.stars++;S.ok++;S.qok++;S.sk++;S.msg=sh(['¡Genial!','¡Correcto!','¡Eso es!','¡Muy bien!','¡Crack!'])[0]+(S.sk>=3?' 🔥 Racha de '+S.sk+'.':'');snd('ok');boom(S.sk>=3?90:35);if(S.mode=='m'){if(S.sk>S.best){S.best=S.sk;lset(S.best)}if(S.sk%5==0){snd('win');boom(200)}}}else{S.sk=0;S.msg='Casi…';snd('bad')}draw()}
+function nq(){S.na=false;S.sel=null;if(S.mode=='m'){snd('tap');S.hint=false;S.qs=[mq()];S.qi=0;draw();return}S.qi++;if(S.qi>=S.qs.length){if(S.l==lv.length-1){S.p='end';snd('win');boom(260)}else{S.p='res';if(okk()){snd('win');boom(140)}else snd('tap')}}else snd('tap');draw()}
 function nl(){snd('tap');S.na=false;S.l++;S.p='learn';S.st=0;draw()}
 function rv(){snd('tap');S.na=false;S.p='learn';S.st=0;draw()}
 function draw(){
-const L=lv[S.l];let h='';
-if(S.p=='intro')h='<div class="hero">🦉</div><div class="title">Plumi y las vocales</div>'+owl('✨','<b>¡Bienvenido a la aventura!</b><br>Aprenderás qué son los <b>diptongos</b>, los <b>hiatos</b> y cuándo llevan <b>tilde</b>. ¡7 niveles con sonidos, estrellas y confeti!')+btn('¡Empezar!','go()');
+const L=lv[S.l]||{e:'👑',n:'Modo Maestro'};let h='';
+if(S.p=='intro')h='<div class="hero">🦉</div><div class="title">Plumi y las vocales</div>'+owl('✨','<b>¡Bienvenido a la aventura!</b><br>Aprenderás qué son los <b>diptongos</b>, los <b>hiatos</b> y cuándo llevan <b>tilde</b>. ¡7 niveles con sonidos, estrellas y confeti!')+btn('¡Empezar la aventura!','go()')+btn('👑 Modo Maestro','mm()','sec');
 else if(S.p=='learn')h='<div class="tag">'+L.e+' Nivel '+(S.l+1)+': '+L.n+'</div>'+owl('🦉',L.s[S.st])+btn(S.st<L.s.length-1?'Siguiente ▶':'¡A practicar!','nx()');
 else if(S.p=='quiz'){const q=S.qs[S.qi],d=S.sel!=null;
-h='<div class="tag">'+L.e+' '+L.n+' · Pregunta '+(S.qi+1)+' de '+S.qs.length+'</div><div class="bub" style="border-radius:24px">'+q.h+(q.t?'<div class="tiles">'+q.t.split('').map((c,j)=>'aeiou'.includes(c)?'<button class="tile'+(d?(j==q.a?' ok':j==S.sel?' bad':''):'')+'" '+(d?'disabled ':'')+'onclick="pick('+j+')">'+(d&&j==q.a?ACC[c]:c)+'</button>':'<span class="tile">'+c+'</span>').join('')+'</div>':'')+'</div>';
+h='<div class="tag">'+(S.mode=='m'?'👑 Modo Maestro · 🔥 Racha '+S.sk+' · 🏅 Récord '+S.best:L.e+' '+L.n+' · Pregunta '+(S.qi+1)+' de '+S.qs.length)+'</div><div class="bub" style="border-radius:24px">'+q.h+(q.t?'<div class="tiles">'+q.t.split('').map((c,j)=>'aeiou'.includes(c)?'<button class="tile'+(d?(j==q.a?' ok':j==S.sel?' bad':''):'')+'" '+(d?'disabled ':'')+'onclick="pick('+j+')">'+(d&&j==q.a?ACC[c]:c)+'</button>':'<span class="tile">'+c+'</span>').join('')+'</div>':'')+'</div>';
 h+=q.t?'<button class="opt'+(d?(q.a<0?' ok':S.sel<0?' bad':''):'')+'" '+(d?'disabled ':'')+'onclick="pick(-1)">Sin tilde ❌</button>':'<div>'+q.o.map((o,i)=>'<button class="opt'+(d?(i==q.a?' ok':i==S.sel?' bad':''):'')+'" '+(d?'disabled ':'')+'onclick="pick('+i+')">'+o+'</button>').join('')+'</div>';
-if(d)h+='<div class="fb">'+owl(S.good?'🎉':'🤔','<b>'+S.msg+'</b> '+q.y,S.good?'hop':'shake')+'</div>'+btn('Siguiente ▶','nq()')}
+if(d)h+='<div class="fb">'+owl(S.good?'🎉':'🤔','<b>'+S.msg+'</b> '+q.y,S.good?'hop':'shake')+'</div>'+btn('Siguiente ▶','nq()');if(S.mode=='m'){if(S.hint)h+='<div class="bub fb" style="margin-top:12px">'+RL+'</div>';h+=btn('💡 Chuleta','th()','sec')+btn('Salir al menú','menu()','sec')}}
 else if(S.p=='res'){const n=S.qs.length,o=okk();
 h=owl(o?'🌟':'💪','<b>Has acertado '+S.qok+' de '+n+'.</b><br>'+(o?'¡Nivel superado! Vamos a por el siguiente.':'Un repaso rápido te vendrá genial antes de seguir.'),o?'hop':'')+(o?btn('Siguiente nivel ▶','nl()')+btn('Repasar la lección 🔁','rv()','sec'):btn('Repasar la lección 🔁','rv()')+btn('Seguir de todas formas ▶','nl()','sec'))}
 else{const pc=S.ok/S.tot,r=pc>=.9?['🏆','Maestro de las vocales']:pc>=.6?['🔍','Detective de palabras']:['🌱','Aprendiz de vocales'];
-h='<div class="big-n">'+r[0]+'</div>'+owl('🦉','<b>¡Aventura completada!</b><br>Eres: <b>'+r[1]+'</b><br>Has acertado '+S.ok+' de '+S.tot+' preguntas y ganado ⭐ '+S.stars+'.<br><br><b>Recuerda:</b><br>🤝 Diptongo = dos vocales en una sílaba.<br>✂️ Hiato = dos vocales en sílabas distintas.<br>📍 Hiato con í/ú fuertes = ¡siempre tilde!')+btn('Jugar otra vez 🔁','start()')}
+h='<div class="big-n">'+r[0]+'</div>'+owl('🦉','<b>¡Aventura completada!</b><br>Eres: <b>'+r[1]+'</b><br>Has acertado '+S.ok+' de '+S.tot+' preguntas y ganado ⭐ '+S.stars+'.<br><br><b>Recuerda:</b><br>🤝 Diptongo = dos vocales en una sílaba.<br>✂️ Hiato = dos vocales en sílabas distintas.<br>📍 Hiato con í/ú fuertes = ¡siempre tilde!')+btn('👑 Modo Maestro','mm()')+btn('Jugar otra vez 🔁','start()','sec')}
 const a=$('#app');a.className=S.na?'na':'';a.innerHTML=h;
 const st=$('#st');st.textContent='⭐ '+S.stars;if(S.stars!=S.ls){S.ls=S.stars;st.classList.remove('bump');void st.offsetWidth;st.classList.add('bump')}
-$('#dots').innerHTML=lv.map((x,i)=>{const dn=i<S.l||S.p=='end';return '<span class="lvd '+(dn?'dn':i==S.l&&S.p!='intro'?'cur':'')+'">'+(dn?'✔':x.e)+'</span>'}).join('');
+$('#dots').innerHTML=S.mode=='m'?'':lv.map((x,i)=>{const dn=i<S.l||S.p=='end';return '<span class="lvd '+(dn?'dn':i==S.l&&S.p!='intro'?'cur':'')+'">'+(dn?'✔':x.e)+'</span>'}).join('');
 if(!S.na)window.scrollTo(0,0)}
 start();
 </script></body></html>
