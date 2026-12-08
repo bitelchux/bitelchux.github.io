@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Plumi y las vocales: diptongos e hiatos</title>
+<meta name="claude:search" content="Juego educativo en español para niños de 10 años que explica poco a poco los diptongos y los hiatos con lecciones cortas, trucos y preguntas tipo test. Se ganan estrellas con la lechuza Plumi en cinco niveles. Parecido a un quiz de ortografía de primaria.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#e8f3ff;--card:#fff;--ink:#23224a;--mute:#5d5c86;--pri:#5b4bd6;--line:#cfdcf2;--mark:#ffe066;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171634;--card:#26254d;--ink:#f3f1ff;--mute:#b4b2d8;--pri:#7466ec;--line:#3c3b6e;--mark:#8a6d00}}
+:root[data-theme="dark"]{--bg:#171634;--card:#26254d;--ink:#f3f1ff;--mute:#b4b2d8;--pri:#7466ec;--line:#3c3b6e;--mark:#8a6d00}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;font-size:18px;line-height:1.5}
+.wrap{max-width:620px;margin:0 auto;padding:16px}
+.top{display:flex;justify-content:space-between;align-items:center;font-weight:bold}
+.stars{background:var(--card);border:2px solid var(--line);border-radius:20px;padding:2px 12px}
+.bar{height:10px;background:var(--line);border-radius:6px;margin:10px 0 16px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--pri);border-radius:6px;transition:width .4s}
+.tag{color:var(--mute);font-weight:bold;margin-bottom:8px}
+.owl{display:flex;gap:12px;align-items:flex-start}
+.av{font-size:3rem;line-height:1}
+.bub{flex:1;background:var(--card);border:2px solid var(--line);border-radius:6px 20px 20px 20px;padding:14px 16px}
+.word{font-size:2.4rem;font-weight:bold;text-align:center;letter-spacing:1px;margin:4px 0}
+.chip{display:inline-block;background:var(--bg);border:2px solid var(--line);border-radius:12px;padding:2px 10px;margin:3px;font-weight:bold}
+.chip.big{font-size:1.5rem;padding:2px 14px}
+mark{background:var(--mark);color:inherit;border-radius:4px;padding:0 2px}
+button{font:inherit;cursor:pointer;width:100%;min-height:50px;border-radius:14px;margin-top:12px;padding:8px 14px}
+button:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
+.btn{background:var(--pri);color:#fff;border:0;font-weight:bold}
+.sec{background:transparent;color:var(--ink);border:2px solid var(--line)}
+.opt{background:var(--card);color:var(--ink);border:3px solid var(--line);font-weight:bold;font-size:1.15rem}
+.opt.ok{background:#00967a;border-color:#00967a;color:#fff}
+.opt.bad{background:#c94f33;border-color:#c94f33;color:#fff}
+.opts{display:grid;gap:0}
+.big-n{font-size:2.2rem;text-align:center}
+</style></head>
+<body><div class="wrap">
+<div class="top"><span>🦉 Plumi y las vocales</span><span class="stars" id="st">⭐ 0</span></div>
+<div class="bar"><i id="pb" style="width:0"></i></div>
+<div id="app"></div>
+</div>
+<script>
+// [palabra, sílabas, pareja de vocales, tipo: d=diptongo, a=hiato de abiertas, t=hiato con tilde]
+const D=[['cuento','cuen-to','ue','d'],['tiempo','tiem-po','ie','d'],['puerta','puer-ta','ue','d'],['aire','ai-re','ai','d'],['peine','pei-ne','ei','d'],['auto','au-to','au','d'],['ruido','rui-do','ui','d'],['ciudad','ciu-dad','iu','d'],['escuela','es-cue-la','ue','d'],['gracias','gra-cias','ia','d'],['agua','a-gua','ua','d'],['cielo','cie-lo','ie','d'],['familia','fa-mi-lia','ia','d'],
+['caer','ca-er','ae','a'],['león','le-ón','eó','a'],['poeta','po-e-ta','oe','a'],['teatro','te-a-tro','ea','a'],['paseo','pa-se-o','eo','a'],['maestro','ma-es-tro','ae','a'],['héroe','hé-ro-e','oe','a'],
+['país','pa-ís','aí','t'],['día','dí-a','ía','t'],['río','rí-o','ío','t'],['maíz','ma-íz','aí','t'],['baúl','ba-úl','aú','t'],['tío','tí-o','ío','t'],['caída','ca-í-da','aí','t']];
+const P=['mesa','gato','lápiz','sol','rana','pelota','camino','libro','flor','mano'];
+const $=s=>document.querySelector(s),sh=a=>[...a].sort(()=>Math.random()-.5),K=k=>D.filter(x=>x[3]==k);
+const find=w=>D.find(x=>x[0]==w);
+const hl=(s,p)=>s.replace(new RegExp(p[0]+'-?'+p[1]),m=>'<mark>'+m+'</mark>');
+const ex=w=>{const x=find(w);return '<span class="chip">'+hl(x[1],x[2])+'</span>'};
+const why=x=>x[3]=='d'?'En «'+x[1]+'», las vocales «'+x[2]+'» van juntas en una sola sílaba: ¡diptongo!':x[3]=='a'?'«'+x[2]+'» son dos vocales abiertas: se separan en «'+x[1]+'». ¡Hiato!':'En «'+x[2]+'» la vocal cerrada es la fuerte y lleva tilde: se separa en «'+x[1]+'». ¡Hiato!';
+const qV=l=>({h:'<div class="word">'+l+'</div><p>¿Esta vocal es abierta o cerrada?</p>',o:['Abierta','Cerrada'],a:'aeo'.includes(l)?0:1,y:'La «'+l+'» es '+('aeo'.includes(l)?'abierta (fuerte): a, e, o.':'cerrada (débil): i, u.')});
+const qC=x=>({h:'<div class="word">'+x[0]+'</div><p>¿Tiene diptongo o hiato?</p>',o:['Diptongo','Hiato'],a:x[3]=='d'?0:1,y:why(x)});
+const qP=(x,other,lab,extra)=>{const o=sh([x[0],...sh(other).slice(0,2)]);return{h:'<p>'+lab+'</p>',o,a:o.indexOf(x[0]),y:why(x)+(extra||'')}};
+const names=k=>K(k).map(x=>x[0]);
+const lv=[
+{n:'Las vocales',e:'🔤',s:[
+'¡Hola, explorador de palabras! Soy <b>Plumi</b> 🦉. Hoy vamos a descubrir qué pasa cuando <b>dos vocales van juntas</b>. Iremos poco a poco y ganarás estrellas ⭐.',
+'Primero, los dos equipos de vocales:<br><span class="chip big">a</span><span class="chip big">e</span><span class="chip big">o</span> son las <b>abiertas</b> (fuertes) 💪<br><span class="chip big">i</span><span class="chip big">u</span> son las <b>cerradas</b> (débiles) 🪶',
+'Truco: di «aaa, eee, ooo». ¿Abres mucho la boca? Ahora di «iii, uuu»: ¡casi la cierras!'],
+q:()=>sh(['a','e','i','o','u']).slice(0,4).map(qV)},
+{n:'El diptongo',e:'🤝',s:[
+'Cuando dos vocales van juntas y suenan en <b>un solo golpe de voz</b> (una sílaba), forman un <b>diptongo</b>. Mira '+ex('cuento')+' ¡«ue» comparten sílaba!',
+'Un diptongo puede ser:<br>• abierta + cerrada: '+ex('aire')+ex('auto')+'<br>• cerrada + abierta: '+ex('puerta')+ex('tiempo')+'<br>• dos cerradas distintas: '+ex('ruido')+ex('ciudad'),
+'Truco: <b>da palmadas</b> 👏 a las sílabas. «cuen-to» son 2 palmadas, no 3. ¡Las vocales del diptongo comparten palmada!'],
+q:()=>sh(K('d')).slice(0,4).map(x=>qP(x,P,'¿En cuál de estas palabras hay un diptongo?',' Las otras no tienen dos vocales juntas.'))},
+{n:'El hiato (1)',e:'✂️',s:[
+'A veces dos vocales juntas <b>no</b> se llevan bien y se separan en sílabas distintas. Eso es un <b>hiato</b>. Mira '+ex('caer')+' ¡«a» y «e» van cada una en su sílaba!',
+'Primer caso: <b>dos vocales abiertas</b> (a, e, o) juntas. Las dos son fuertes y ninguna cede:<br>'+ex('teatro')+ex('poeta')+ex('paseo')+ex('maestro'),
+'Truco: da palmadas. «te-a-tro» son 3 palmadas 👏👏👏. ¡Cada vocal fuerte tiene la suya!'],
+q:()=>sh([...sh(K('a')).slice(0,2),...sh(K('d')).slice(0,2)]).map(qC)},
+{n:'El hiato (2)',e:'🎩',s:[
+'Segundo caso: una <b>cerrada (i, u) con fuerza</b> junto a una abierta. La cerrada se pone fuerte, <b>rompe el diptongo</b> y lleva <b>tilde</b>:<br>'+ex('país')+ex('día')+ex('río')+ex('baúl'),
+'¡Compara! 🔍<br>'+ex('aire')+' → diptongo (la i no lleva tilde)<br>'+ex('país')+' → hiato (la <b>í</b> lleva tilde)',
+'Truco de detective 🕵️: si ves una <b>í</b> o una <b>ú</b> con tilde pegada a otra vocal, ¡sospecha de un hiato!'],
+q:()=>sh([...sh(K('t')).slice(0,2),sh(K('a'))[0],sh(K('d'))[0]]).map(qC)},
+{n:'Reto final',e:'🏆',s:[
+'¡Último nivel! Repasa lo aprendido:<br>🤝 <b>Diptongo</b>: dos vocales en una sílaba.<br>✂️ <b>Hiato</b>: dos abiertas juntas, o una cerrada fuerte con tilde (í, ú).<br>Son 8 preguntas mezcladas. ¡Tú puedes!'],
+q:()=>sh([...sh(K('d')).slice(0,3),...sh(K('a')).slice(0,2),...sh(K('t')).slice(0,3)]).map((x,i)=>i%2?qC(x):qP(x,x[3]=='d'?[...names('a'),...names('t')]:names('d'),x[3]=='d'?'¿Cuál de estas palabras tiene un diptongo?':'¿Cuál de estas palabras tiene un hiato?'))}
+];
+let S;
+const owl=(e,t)=>'<div class="owl"><div class="av">'+e+'</div><div class="bub">'+t+'</div></div>';
+const btn=(t,f,c)=>'<button class="'+(c||'btn')+'" onclick="'+f+'">'+t+'</button>';
+function start(){S={l:0,p:'intro',st:0,stars:0,ok:0,tot:0};draw()}
+function go(){S.p='learn';S.st=0;draw()}
+function nx(){const L=lv[S.l];if(S.st<L.s.length-1)S.st++;else{S.p='quiz';S.qs=L.q();S.qi=0;S.sel=null;S.qok=0}draw()}
+function pick(i){if(S.sel!=null)return;const q=S.qs[S.qi];S.sel=i;S.tot++;S.good=i==q.a;if(S.good){S.stars++;S.ok++;S.qok++;S.msg=sh(['¡Genial!','¡Correcto!','¡Eso es!','¡Muy bien!'])[0]}else S.msg='Casi…';draw()}
+function nq(){S.sel=null;S.qi++;if(S.qi>=S.qs.length){if(S.l==lv.length-1)S.p='end';else S.p='res'}draw()}
+function nl(){S.l++;S.p='learn';S.st=0;draw()}
+function rv(){S.p='learn';S.st=0;draw()}
+function draw(){
+ const L=lv[S.l];let h='';
+ if(S.p=='intro')h=owl('🦉','<b>¡Bienvenido a la Aventura de las Vocales!</b><br>Aprenderás qué son los <b>diptongos</b> y los <b>hiatos</b> en 5 niveles cortos, con preguntas para practicar.')+btn('¡Empezar!','go()');
+ else if(S.p=='learn')h='<div class="tag">'+L.e+' Nivel '+(S.l+1)+': '+L.n+'</div>'+owl('🦉',L.s[S.st])+btn(S.st<L.s.length-1?'Siguiente ▶':'¡A practicar!','nx()');
+ else if(S.p=='quiz'){const q=S.qs[S.qi],d=S.sel!=null;
+  h='<div class="tag">'+L.e+' '+L.n+' · Pregunta '+(S.qi+1)+' de '+S.qs.length+'</div><div class="bub" style="border-radius:20px">'+q.h+'</div><div class="opts">'+q.o.map((o,i)=>'<button class="opt'+(d?(i==q.a?' ok':i==S.sel?' bad':''):'')+'" '+(d?'disabled ':'')+'onclick="pick('+i+')">'+o+'</button>').join('')+'</div>';
+  if(d)h+='<div style="margin-top:14px">'+owl(S.good?'🎉':'🤔','<b>'+S.msg+'</b> '+q.y)+'</div>'+btn('Siguiente ▶','nq()')}
+ else if(S.p=='res'){const n=S.qs.length,okk=S.qok>=Math.ceil(n*.75);
+  h=owl(okk?'🌟':'💪','<b>Has acertado '+S.qok+' de '+n+'.</b><br>'+(okk?'¡Nivel superado! Vamos a por el siguiente.':'Un repaso rápido te vendrá genial antes de seguir.'))+(okk?btn('Siguiente nivel ▶','nl()')+btn('Repasar la lección 🔁','rv()','btn sec'):btn('Repasar la lección 🔁','rv()')+btn('Seguir de todas formas ▶','nl()','btn sec'))}
+ else{const pc=S.ok/S.tot,r=pc>=.9?['🏆','Maestro de las vocales']:pc>=.6?['🔍','Detective de palabras']:['🌱','Aprendiz de vocales'];
+  h='<div class="big-n">'+r[0]+'</div>'+owl('🦉','<b>¡Aventura completada!</b><br>Eres: <b>'+r[1]+'</b><br>Has acertado '+S.ok+' de '+S.tot+' preguntas.<br><br><b>Recuerda:</b><br>🤝 Diptongo = dos vocales en una sílaba.<br>✂️ Hiato = dos vocales en sílabas distintas (dos abiertas, o í/ú con tilde).')+btn('Jugar otra vez 🔁','start()')}
+ $('#app').innerHTML=h;$('#st').textContent='⭐ '+S.stars;
+ const f=S.p=='intro'?0:(S.p=='end'?1:(S.l+(S.p=='quiz'?S.qi/S.qs.length:S.p=='res'?1:0))/lv.length);
+ $('#pb').style.width=(f*100)+'%';window.scrollTo(0,0)}
+start();
+</script></body></html>
