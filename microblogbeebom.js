@@ -1,4 +1,3 @@
-alert(1);
 /**
  * ============================================================================
  * APP MANAGER v3.3.1: PUBLICIDAD, AFILIADOS Y CAMPAÑAS (CHOLLOS / PROMOS PROPIAS)
