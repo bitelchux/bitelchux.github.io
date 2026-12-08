@@ -1669,7 +1669,7 @@
     // 3. Tráfico chuscountry
     if (QUERY.get('utm_source') === 'chuscountry') {
       log.step('utm_source=chuscountry → redirección al smartlink.');
-      //window.location.href = smartlinkUrl();
+      window.location.href = smartlinkUrl();
       return;
     }
 
