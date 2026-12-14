@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fraccionópolis 🍕 – Aprende fracciones jugando</title>
+<style>
+  /* ===== Estilos generales ===== */
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;font-family:"Comic Sans MS","Chalkboard SE","Trebuchet MS",system-ui,sans-serif;color:#2d2a4a;
+       background:linear-gradient(135deg,#a1c4fd,#c2e9fb 45%,#fbc2eb);display:flex;flex-direction:column;align-items:center}
+  header{width:100%;max-width:920px;display:flex;justify-content:space-between;align-items:center;padding:10px 14px;gap:8px;flex-wrap:wrap}
+  .logo{font-size:1.4rem;font-weight:bold;cursor:pointer;background:none;border:none;font-family:inherit;color:inherit}
+  .hud{display:flex;gap:8px}
+  .pill{background:#fff;border-radius:999px;padding:6px 14px;font-weight:bold;box-shadow:0 3px 0 rgba(0,0,0,.12);border:none;font:inherit;font-weight:bold}
+  .pill.bump{animation:pop .4s}
+  #app{width:100%;max-width:920px;padding:0 12px 30px}
+  .card{background:#fff;border-radius:26px;padding:22px;box-shadow:0 8px 0 rgba(0,0,0,.08),0 12px 30px rgba(0,0,0,.12);animation:enter .4s ease}
+  @keyframes enter{from{opacity:0;transform:translateY(20px)}}
+  h1{font-size:2.4rem;margin:.2em 0;text-align:center}
+  h2{margin:.2em 0;font-size:1.4rem}
+  .sub{text-align:center;font-size:1.2rem;margin-top:0}
+  .top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+  .tag{background:#f3f0ff;border-radius:999px;padding:4px 12px;font-weight:bold}
+  .row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;align-items:center;margin-top:14px}
+
+  /* ===== Botones ===== */
+  .btn{font:inherit;font-size:1.15rem;font-weight:bold;border:none;border-radius:16px;padding:12px 22px;cursor:pointer;
+       background:#6c5ce7;color:#fff;box-shadow:0 5px 0 #4b3fb5;transition:transform .1s}
+  .btn:active{transform:translateY(4px);box-shadow:0 1px 0 #4b3fb5}
+  .btn.alt{background:#fff;color:#6c5ce7;box-shadow:0 5px 0 #d6d1ff;border:2px solid #d6d1ff}
+  .btn.go{background:#2ecc71;box-shadow:0 5px 0 #1e9e55}
+  .btn:disabled{opacity:.4;cursor:default}
+  .big-btn{font-size:1.5rem;padding:16px 34px}
+  .skip{text-align:center;margin-top:10px}.skip a{color:#888}
+  .icon{background:none;border:none;font-size:1.8rem;cursor:pointer;margin-left:auto}
+
+  /* ===== Escenario y burbuja del profe ===== */
+  .stage{min-height:250px;display:flex;align-items:center;justify-content:center;gap:22px;flex-wrap:wrap;margin:12px 0;position:relative}
+  .bubble{display:flex;gap:12px;align-items:flex-start;background:#f3f0ff;border-radius:18px;padding:14px 16px;font-size:1.25rem;line-height:1.6}
+  .mascot{font-size:2.6rem;animation:bob 2s ease-in-out infinite}
+  @keyframes bob{50%{transform:translateY(-6px) rotate(-6deg)}}
+  .col{display:flex;flex-direction:column;align-items:center;gap:10px}
+  .full{flex-basis:100%;display:flex;justify-content:center}
+  .big{font-size:2.5rem;font-weight:bold;display:flex;align-items:center;justify-content:center;gap:.3em;flex-wrap:wrap}
+  .appear{animation:appear .5s backwards}
+  @keyframes appear{from{opacity:0;transform:scale(.4)}}
+  .card-rule{background:#fffbe6;border:3px dashed #fdcb6e;border-radius:18px;padding:14px 20px;font-size:1.4rem;text-align:center}
+
+  /* ===== Fracciones ===== */
+  .frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;line-height:1.05;margin:0 .12em;font-weight:bold}
+  .frac>span{padding:0 .18em}
+  .frac>span:first-child{border-bottom:.12em solid #2d2a4a}
+  .num{color:#e17055}.den{color:#0984e3}
+  .anatomy{display:flex;align-items:center;gap:14px}
+  .anatomy .big{font-size:4.5rem}
+  .labels{display:flex;flex-direction:column;gap:38px;font-size:1.1rem;font-weight:bold}
+  .lab{background:#fff;border:3px solid currentColor;border-radius:12px;padding:6px 10px}
+
+  /* ===== Tartas y barras SVG ===== */
+  svg{max-width:100%;height:auto;overflow:visible}
+  .pie{filter:drop-shadow(0 6px 0 rgba(0,0,0,.1))}
+  .crust{fill:#e8a85b}
+  .slice{fill:#fff4dc;stroke:#e8a85b;stroke-width:3;stroke-linejoin:round;
+         transition:fill .4s,transform .7s,opacity .7s;transform-box:fill-box;transform-origin:center}
+  .slice.on{fill:var(--c)}
+  .pie.cutting .slice{stroke:none}
+  .slice.pop{animation:pop .45s ease}
+  @keyframes pop{40%{transform:scale(1.18)}}
+  .slice.out{transform:translate(var(--dx),var(--dy)) scale(.5) rotate(25deg);opacity:0}
+  .slice.flyin{animation:flyin .7s ease backwards}
+  @keyframes flyin{from{transform:translate(var(--dx),var(--dy)) scale(.4);opacity:0}}
+  .cut{stroke:#e8a85b;stroke-width:4;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;animation:draw .6s ease forwards}
+  @keyframes draw{to{stroke-dashoffset:0}}
+  .bar .slice{fill:#f5e6d3;stroke:#5d3a1a}
+  .bar .slice.on{fill:var(--c)}
+  .barrow{display:flex;align-items:center;gap:12px}
+  .lbl{font-size:1.7rem;min-width:56px;text-align:center}
+
+  /* ===== Emojis y grupos ===== */
+  .emos{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:560px;font-size:2rem}
+  .emo{display:inline-block;animation:appear .35s backwards}
+  .emo.hi{filter:drop-shadow(0 0 6px gold);transform:scale(1.15)}
+  .groups{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+  .group{border:3px dashed #b2bec3;border-radius:16px;padding:8px;display:flex;flex-wrap:wrap;gap:4px;max-width:150px;
+         justify-content:center;font-size:1.7rem;animation:appear .5s backwards;transition:all .4s}
+  .group.hi{background:#fff3b0;border:3px solid #fdcb6e;transform:translateY(-10px)}
+
+  /* ===== Preguntas ===== */
+  .question{font-size:1.6rem;text-align:center;margin-top:12px;line-height:1.6}
+  .dots{display:flex;gap:6px}
+  .dot{width:16px;height:16px;border-radius:50%;background:#dfe6e9}
+  .dot.cur{background:#6c5ce7;transform:scale(1.25)}
+  .dot.ok{background:#2ecc71}.dot.ko{background:#ff5c5c}
+  .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;margin-top:8px}
+  .opt{font:inherit;font-size:1.7rem;background:#fff;border:3px solid #dcd6ff;border-radius:18px;padding:12px;cursor:pointer;
+       box-shadow:0 5px 0 #dcd6ff;transition:transform .12s,background .2s;min-height:90px;display:flex;align-items:center;justify-content:center;color:inherit}
+  .opt:hover:not(:disabled){transform:translateY(-3px)}
+  .opt:disabled{cursor:default}
+  .opt.ok{background:#d4f8e3;border-color:#2ecc71;box-shadow:0 5px 0 #2ecc71;animation:pop .4s}
+  .opt.ko{background:#ffe0e0;border-color:#ff5c5c;box-shadow:0 5px 0 #ff5c5c;animation:shake .4s}
+  @keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+  .feedback{margin-top:16px;border-radius:18px;padding:14px 18px;font-size:1.2rem;line-height:1.7;animation:enter .3s}
+  .feedback.good{background:#e6fbef;border:3px solid #2ecc71}
+  .feedback.bad{background:#fff1e6;border:3px solid #ffa94d}
+  .fb-title{font-size:1.5rem;font-weight:bold;margin-bottom:4px}
+  .combo{font-size:1rem;background:#ff7675;color:#fff;border-radius:999px;padding:2px 10px}
+  .feedback .btn{margin-top:10px;display:block;margin-left:auto}
+
+  /* ===== Menú / mapa ===== */
+  .hero{display:flex;justify-content:center;margin:6px 0 14px}
+  .levels{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-top:10px}
+  .lvl{font:inherit;color:inherit;background:#fff;border:4px solid var(--c);border-radius:20px;padding:14px;cursor:pointer;
+       box-shadow:0 6px 0 var(--c);transition:transform .15s;text-align:center}
+  .lvl:hover{transform:translateY(-4px) rotate(-1deg)}
+  .lvl-emo{font-size:2.6rem}.lvl-n{font-size:.95rem;opacity:.7}.lvl-t{font-weight:bold;font-size:1.1rem;margin:4px 0}.lvl-s{font-size:1.3rem}
+
+  /* ===== Fin de bloque y diploma ===== */
+  .center{text-align:center}
+  .huge{font-size:5rem;animation:bob 2s infinite}
+  .stars span{display:inline-block;font-size:3.4rem;animation:appear .6s backwards}
+  .diploma{border:6px double #fdcb6e;border-radius:20px;padding:20px;margin:14px auto;max-width:560px;text-align:center;font-size:1.2rem;background:#fffdf3;line-height:1.8}
+  .dip-t{font-size:2rem;letter-spacing:6px;font-weight:bold;color:#e17055}
+  .dip-big{font-size:1.6rem;font-weight:bold;color:#6c5ce7}
+  .diploma input{font:inherit;font-size:1.6rem;text-align:center;border:none;border-bottom:3px dashed #b2bec3;background:transparent;width:90%;outline:none}
+
+  /* ===== Confeti ===== */
+  .confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:99}
+  .cf{position:absolute;top:-40px;font-size:1.6rem;animation:fall linear forwards}
+  .cf.sq{width:10px;height:14px;border-radius:2px}
+  @keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+
+  @media (max-width:560px){ h1{font-size:1.8rem} .bubble{font-size:1.05rem} .big{font-size:2rem} .anatomy .big{font-size:3.2rem} .labels{gap:22px;font-size:.9rem} }
+  @media print{ header,.row,.confetti{display:none} body{background:#fff} .card{box-shadow:none} }
+</style>
+</head>
+<body>
+<header>
+  <button class="logo" onclick="goMenu()">🍕 Fraccionópolis</button>
+  <div class="hud">
+    <span class="pill" id="score">⭐ 0</span>
+    <span class="pill" id="streak">🔥 0</span>
+    <button class="pill" id="snd" onclick="toggleSound()" title="Sonido">🔊</button>
+  </div>
+</header>
+<main id="app"></main>
+
+<script>
+/* =========================================================
+   UTILIDADES
+   ========================================================= */
+const $ = s => document.querySelector(s);
+const app = $('#app');
+const rnd = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const shuffle = arr => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+let uid = 0;
+
+// Token para cancelar animaciones al cambiar de pantalla o de paso
+let token = 0;
+function waiter() {
+  const t = ++token;
+  return ms => new Promise((res, rej) => setTimeout(() => t === token ? res() : rej('cancel'), ms));
+}
+async function run(fn, ...args) { try { await fn(...args); } catch (e) { if (e !== 'cancel') console.error(e); } }
+
+// Pinta una fracción (numerador arriba, denominador abajo)
+const F = (a, b) => `<span class="frac"><span class="num">${a}</span><span class="den">${b}</span></span>`;
+
+/* =========================================================
+   SONIDO (Web Audio, sin ficheros externos)
+   ========================================================= */
+let soundOn = true, actx;
+function tone(f, d = .12, type = 'sine', when = 0) {
+  if (!soundOn) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    const o = actx.createOscillator(), g = actx.createGain(), t0 = actx.currentTime + when;
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(.15, t0); g.gain.exponentialRampToValueAtTime(.001, t0 + d);
+    o.connect(g).connect(actx.destination); o.start(t0); o.stop(t0 + d);
+  } catch (e) {}
+}
+const sfx = {
+  ok: () => { tone(660); tone(880, .18, 'sine', .1); },
+  ko: () => tone(200, .3, 'square'),
+  pop: () => tone(500 + Math.random() * 300, .07, 'triangle'),
+  eat: () => { tone(260, .07, 'sawtooth'); tone(200, .08, 'sawtooth', .08); },
+  win: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, .25, 'sine', i * .13))
+};
+function toggleSound() { soundOn = !soundOn; $('#snd').textContent = soundOn ? '🔊' : '🔇'; }
+
+// Lectura en voz alta: convierte las fracciones a palabras ("tres cuartos")
+const DEN = { 2: 'medio', 3: 'tercio', 4: 'cuarto', 5: 'quinto', 6: 'sexto', 7: 'séptimo', 8: 'octavo', 9: 'noveno', 10: 'décimo' };
+function fracWords(a, b) {
+  const base = DEN[b] || (b + 'avo');
+  if (a === '?') return 'interrogación ' + base + 's';
+  return (a == 1 ? 'un ' + base : a + ' ' + base + 's');
+}
+function speak() {
+  if (!('speechSynthesis' in window)) return;
+  const clone = $('#btext').cloneNode(true);
+  clone.querySelectorAll('.frac').forEach(fr => {
+    const [n, d] = [...fr.children].map(c => c.textContent);
+    fr.replaceWith(fracWords(n, +d));
+  });
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(clone.textContent.replace(/[−-]/g, ' menos ').replace(/\+/g, ' más '));
+  u.lang = 'es-ES'; u.rate = .95;
+  speechSynthesis.speak(u);
+}
+
+/* =========================================================
+   GRÁFICOS SVG: tartas, barras, emojis
+   ========================================================= */
+// Tarta dividida en n partes, con 'filled' coloreadas
+function pie(n, filled, o = {}) {
+  const { size = 200, color = '#ff6b6b', cuts = false, id = 'p' + (++uid) } = o;
+  const c = 100, r = 88;
+  let s = `<svg class="pie ${cuts ? 'cutting' : ''}" id="${id}" viewBox="0 0 200 200" width="${size}" height="${size}"><circle class="crust" cx="100" cy="100" r="96"/>`;
+  if (n === 1) {
+    s += `<circle class="slice ${filled ? 'on' : ''}" data-i="0" cx="100" cy="100" r="${r}" style="--c:${color};--dx:0px;--dy:-70px"/>`;
+  } else {
+    let lines = '';
+    for (let i = 0; i < n; i++) {
+      const a0 = (-90 + i * 360 / n) * Math.PI / 180, a1 = (-90 + (i + 1) * 360 / n) * Math.PI / 180, am = (a0 + a1) / 2;
+      const x0 = (c + r * Math.cos(a0)).toFixed(2), y0 = (c + r * Math.sin(a0)).toFixed(2);
+      const x1 = (c + r * Math.cos(a1)).toFixed(2), y1 = (c + r * Math.sin(a1)).toFixed(2);
+      const large = (a1 - a0) > Math.PI ? 1 : 0;
+      s += `<path class="slice ${i < filled ? 'on' : ''}" data-i="${i}" d="M${c} ${c}L${x0} ${y0}A${r} ${r} 0 ${large} 1 ${x1} ${y1}Z"
+            style="--c:${color};--dx:${(Math.cos(am) * 75).toFixed(1)}px;--dy:${(Math.sin(am) * 75).toFixed(1)}px"/>`;
+      if (cuts) lines += `<line class="cut" x1="${c}" y1="${c}" x2="${x0}" y2="${y0}" style="animation-delay:${i * .12}s"/>`;
+    }
+    s += lines;
+  }
+  return s + '</svg>';
+}
+
+// Barra (tableta de chocolate) dividida en n partes
+function bar(n, filled, o = {}) {
+  const { w = 320, color = '#8b5a2b', id = 'b' + (++uid) } = o;
+  const pw = 300 / n;
+  let s = `<svg class="bar" id="${id}" viewBox="0 0 320 70" width="${w}">`;
+  for (let i = 0; i < n; i++)
+    s += `<rect class="slice ${i < filled ? 'on' : ''}" data-i="${i}" x="${10 + i * pw}" y="10" width="${pw}" height="50" rx="5" style="--c:${color};--dx:0px;--dy:-60px"/>`;
+  return s + '</svg>';
+}
+
+const emosHTML = (N, e) => `<div class="emos">${range(1, N).map(i => `<span class="emo" style="animation-delay:${i * .05}s">${e}</span>`).join('')}</div>`;
+function groupsHTML(N, d, e) {
+  const q = N / d;
+  return `<div class="groups">${range(0, d - 1).map(g => `<div class="group" style="animation-delay:${g * .18}s">${`<span>${e}</span>`.repeat(q)}</div>`).join('')}</div>`;
+}
+
+/* ===== Animaciones reutilizables ===== */
+const sliceOf = (id, i) => { const svg = document.getElementById(id); return svg && svg.querySelector(`[data-i="${i}"]`); };
+// Colorea trozos uno a uno
+async function fill(id, from, to, w, d = 350, sound = true) {
+  for (let i = from; i < to; i++) { const s = sliceOf(id, i); if (!s) return; s.classList.add('on', 'pop'); if (sound) sfx.pop(); await w(d); }
+}
+// Trozos que llegan volando (sumar)
+async function flyIn(id, from, to, w, d = 320) {
+  for (let i = from; i < to; i++) { const s = sliceOf(id, i); if (!s) return; s.classList.remove('pop'); s.classList.add('on', 'flyin'); sfx.pop(); await w(d); }
+}
+// Trozos que se comen (restar): salen volando y vuelve el hueco vacío
+async function eat(id, from, to, w, d = 350, sound = true) {
+  const eaten = [];
+  for (let i = to - 1; i >= from; i--) {
+    const s = sliceOf(id, i); if (!s) return;
+    s.classList.remove('pop', 'flyin'); s.classList.add('out'); eaten.push(s);
+    if (sound) sfx.eat(); await w(d);
+  }
+  await w(750);
+  eaten.forEach(s => s.classList.remove('on', 'out'));
+}
+async function groupAnim(st, N, d, k, e, w) {
+  st.innerHTML = groupsHTML(N, d, e);
+  await w(600 + d * 180);
+  const gs = st.querySelectorAll('.group');
+  for (let i = 0; i < k; i++) { gs[i].classList.add('hi'); sfx.pop(); await w(500); }
+  st.insertAdjacentHTML('beforeend', `<div class="full big appear">${F(k, d)} de ${N} = ${k * N / d}</div>`);
+}
+// Barras para comparar, se rellenan animadas
+function cmpVisual(list, color) {
+  return async (st, w) => {
+    st.innerHTML = `<div class="col">${list.map(([a, b], i) => `<div class="barrow"><div class="lbl">${F(a, b)}</div>${bar(b, 0, { id: 'cb' + i, color, w: 290 })}</div>`).join('')}</div>`;
+    for (let i = 0; i < list.length; i++) await fill('cb' + i, 0, list[i][0], w, 170);
+  };
+}
+
+/* ===== Generadores de opciones ===== */
+// Opciones de fracción: evita duplicados y fracciones equivalentes a otra opción
+function fracOpts(a, b, cands, { improper = false, size = 4 } = {}) {
+  const out = [[a, b]];
+  const same = (p, q) => p[0] * q[1] === p[1] * q[0];
+  const tryAdd = p => {
+    if (out.length >= size) return;
+    if (!(Number.isInteger(p[0]) && Number.isInteger(p[1]) && p[0] >= 1 && p[1] >= 2)) return;
+    if (!improper && p[0] > p[1]) return;
+    if (out.some(o => same(o, p))) return;
+    out.push(p);
+  };
+  cands.forEach(tryAdd);
+  let g = 0;
+  while (out.length < size && g++ < 200) { const d = rnd(Math.max(2, b - 2), b + 3); tryAdd([rnd(1, d), d]); }
+  return shuffle(out).map(([x, y]) => ({ html: F(x, y), val: `${x}/${y}` }));
+}
+// Opciones numéricas
+function numOpts(c, cands, size = 4) {
+  const out = [c];
+  cands.forEach(v => { if (out.length < size && Number.isInteger(v) && v >= 1 && !out.includes(v)) out.push(v); });
+  let g = 0;
+  while (out.length < size && g++ < 200) { const v = c + rnd(-5, 5); if (v >= 1 && !out.includes(v)) out.push(v); }
+  return shuffle(out).map(v => ({ html: String(v), val: String(v) }));
+}
+
+/* =========================================================
+   NIVEL 1: ¿Qué es una fracción?
+   ========================================================= */
+function genQue(l) {
+  const col = '#ff6b6b';
+  if (l <= 1) {
+    const n = l === 0 ? rnd(2, 4) : rnd(4, 6), k = rnd(1, n - 1);
+    return {
+      q: '¿Qué fracción de la pizza está <b>coloreada</b>?',
+      visual: async (st, w) => { st.innerHTML = pie(n, 0, { id: 'qp', color: col, size: 190 }); await w(300); await fill('qp', 0, k, w, 300); },
+      options: fracOpts(k, n, [[n - k, n], [n, k], [k, n + 1], [k + 1, n]], { improper: true }),
+      answer: `${k}/${n}`,
+      explain: `Hay <b>${n}</b> trozos en total (denominador) y <b>${k}</b> coloreados (numerador): ${F(k, n)}`
+    };
+  }
+  if (l === 2) {
+    const n = rnd(5, 9), k = rnd(1, n - 1), askNum = Math.random() < .5, ans = askNum ? k : n;
+    return {
+      q: `En la fracción ${F(k, n)}, ¿cuál es el <b>${askNum ? 'NUMERADOR' : 'DENOMINADOR'}</b>?`,
+      visual: pie(n, k, { size: 160, color: col }),
+      options: numOpts(ans, [k, n, n - k, n + k]),
+      answer: String(ans),
+      explain: askNum ? `El numerador es el número de <b>arriba</b>: <b>${k}</b>. Son los trozos que cogemos.`
+                      : `El denominador es el número de <b>abajo</b>: <b>${n}</b>. Son las partes iguales en total.`
+    };
+  }
+  if (l === 3) {
+    const n = rnd(3, 6), k = rnd(1, n - 1);
+    return {
+      q: `¿Qué dibujo representa ${F(k, n)}?`,
+      visual: '',
+      options: fracOpts(k, n, [[n - k, n], [k, n + 1], [k + 1, n], [k, n - 1]]).map(o => {
+        const [x, y] = o.val.split('/').map(Number);
+        return { html: pie(y, x, { size: 95, color: col }), val: o.val };
+      }),
+      answer: `${k}/${n}`,
+      explain: `Busca la pizza partida en <b>${n}</b> trozos iguales con <b>${k}</b> coloreados.`
+    };
+  }
+  const n = rnd(6, 10), k = rnd(2, n - 2);
+  return {
+    q: `Una tableta de chocolate 🍫 tiene <b>${n}</b> onzas y te comes <b>${k}</b>. ¿Qué fracción de la tableta te has comido?`,
+    visual: async (st, w) => { st.innerHTML = bar(n, 0, { id: 'qb' }); await w(300); await fill('qb', 0, k, w, 250); },
+    options: fracOpts(k, n, [[n - k, n], [n, k], [k, n - k]], { improper: true }),
+    answer: `${k}/${n}`,
+    explain: `La tableta tiene ${n} onzas (abajo) y te comes ${k} (arriba): ${F(k, n)} 😋`
+  };
+}
+
+/* =========================================================
+   NIVEL 2: Comparar fracciones
+   ========================================================= */
+function genCmp(l) {
+  const col = '#00b894';
+  const opt = ([x, y]) => ({ html: F(x, y), val: `${x}/${y}` });
+  if (l <= 1) {
+    const n = l === 0 ? rnd(3, 6) : rnd(6, 10);
+    let a = rnd(1, n - 1), b; do { b = rnd(1, n - 1); } while (b === a);
+    const askMax = l === 0, ans = askMax ? Math.max(a, b) : Math.min(a, b);
+    return {
+      q: `¿Qué fracción es <b>${askMax ? 'MAYOR' : 'MENOR'}</b>?`,
+      visual: cmpVisual([[a, n], [b, n]], col),
+      options: [...shuffle([[a, n], [b, n]]).map(opt), { html: 'Son iguales', val: 'eq' }],
+      answer: `${ans}/${n}`,
+      explain: `Mismo denominador → todos los trozos son del mismo tamaño. Tiene más quien tiene más trozos: ${F(Math.max(a, b), n)} &gt; ${F(Math.min(a, b), n)}`
+    };
+  }
+  if (l <= 3) {
+    const k = l === 2 ? 1 : rnd(2, 3);
+    let d1 = rnd(k + 1, 10), d2; do { d2 = rnd(k + 1, 10); } while (d2 === d1);
+    const askMax = l === 2, bigD = Math.min(d1, d2), smallD = Math.max(d1, d2), ansD = askMax ? bigD : smallD;
+    return {
+      q: `¿Qué fracción es <b>${askMax ? 'MAYOR' : 'MENOR'}</b>?`,
+      visual: cmpVisual([[k, d1], [k, d2]], col),
+      options: [...shuffle([[k, d1], [k, d2]]).map(opt), { html: 'Son iguales', val: 'eq' }],
+      answer: `${k}/${ansD}`,
+      explain: `Mismo numerador → mira abajo: cuantas MÁS partes, más pequeño es cada trozo. ${F(k, bigD)} &gt; ${F(k, smallD)}`
+    };
+  }
+  const sameDen = Math.random() < .5;
+  let list;
+  if (sameDen) { const n = rnd(5, 10); list = shuffle(range(1, n - 1)).slice(0, 3).map(a => [a, n]); }
+  else { const k = rnd(1, 2); list = shuffle(range(k + 1, 10)).slice(0, 3).map(d => [k, d]); }
+  const minF = list.reduce((m, p) => p[0] / p[1] < m[0] / m[1] ? p : m);
+  return {
+    q: '¿Cuál es la fracción <b>MÁS PEQUEÑA</b>?',
+    visual: cmpVisual(list, col),
+    options: shuffle(list).map(opt),
+    answer: `${minF[0]}/${minF[1]}`,
+    explain: sameDen ? `Todas tienen el mismo denominador: la más pequeña es la que tiene <b>menos trozos</b>: ${F(...minF)}`
+                     : `Todas tienen el mismo numerador: la más pequeña es la del <b>denominador más grande</b> (trozos más pequeños): ${F(...minF)}`
+  };
+}
+
+/* =========================================================
+   NIVEL 3: Fracciones equivalentes
+   ========================================================= */
+function genEq(l) {
+  const col = '#a29bfe';
+  const [a, b] = pick([[1, 2], [1, 3], [2, 3], [1, 4], [3, 4], [2, 5], [3, 5]]);
+  const twoPies = (a1, b1, a2, b2) => async st => {
+    st.innerHTML = `${pie(b1, a1, { size: 150, color: col })}<div class="big">=</div>${pie(b2, a2, { size: 150, color: col, cuts: true })}
+                    <div class="full big appear" style="animation-delay:.8s">${F(a1, b1)} = ${F(a2, b2)}</div>`;
+  };
+  if (l <= 1) {
+    const m = l === 0 ? 2 : rnd(2, 4), A = a * m, B = b * m;
+    return {
+      q: `¿Qué fracción <b>vale lo mismo</b> que ${F(a, b)}?`,
+      visual: pie(b, a, { size: 180, color: col }),
+      options: fracOpts(A, B, [[a + 1, b + 1], [a, B], [A, b], [A + 1, B], [A, B + 1]]),
+      answer: `${A}/${B}`,
+      explain: `Multiplicamos arriba y abajo por ${m}: ${F(a, b)} = ${F(`${a}×${m}`, `${b}×${m}`)} = ${F(A, B)}`,
+      after: twoPies(a, b, A, B)
+    };
+  }
+  if (l <= 3) {
+    const m = l === 2 ? rnd(2, 3) : rnd(3, 5), A = a * m, B = b * m;
+    if (l === 2) return {
+      q: `Completa: ${F(a, b)} = ${F('?', B)}`,
+      visual: pie(b, a, { size: 160, color: col }),
+      options: numOpts(A, [a + (B - b), A + 1, A - 1, B - A]),
+      answer: String(A),
+      explain: `De ${b} a ${B} hemos multiplicado por <b>${m}</b>, así que arriba también: ${a} × ${m} = <b>${A}</b>`,
+      after: twoPies(a, b, A, B)
+    };
+    return {
+      q: `Completa: ${F(a, b)} = ${F(A, '?')}`,
+      visual: pie(b, a, { size: 160, color: col }),
+      options: numOpts(B, [b + (A - a), B + 1, B - 1, A + b]),
+      answer: String(B),
+      explain: `De ${a} a ${A} hemos multiplicado por <b>${m}</b>, así que abajo también: ${b} × ${m} = <b>${B}</b>`,
+      after: twoPies(a, b, A, B)
+    };
+  }
+  const m = rnd(2, 4), A = a * m, B = b * m;
+  return {
+    q: `Simplifica ${F(A, B)} todo lo que puedas ✂️`,
+    visual: pie(B, A, { size: 170, color: col }),
+    options: fracOpts(a, b, [[a, B], [A, b], [a + 1, b + 1], [A - 1, B - 1], [a, b + 1]]),
+    answer: `${a}/${b}`,
+    explain: `Dividimos arriba y abajo entre ${m}: ${F(A, B)} = ${F(a, b)}. ¡La misma cantidad, con trozos más grandes!`,
+    after: async st => { st.innerHTML = `${pie(B, A, { size: 150, color: col })}<div class="big">=</div>${pie(b, a, { size: 150, color: col })}`; }
+  };
+}
+
+/* =========================================================
+   NIVEL 4: Sumar y restar (mismo denominador)
+   ========================================================= */
+function genSum(l) {
+  const col = '#fd79a8';
+  const vis = (n, a) => `<div class="col">${pie(n, a, { id: 'qp', color: col, size: 200 })}</div>`;
+  if (l === 0 || l === 2) {
+    const n = l === 0 ? rnd(4, 6) : rnd(7, 10), a = rnd(1, n - 2), b = rnd(1, n - a), r = a + b;
+    return {
+      q: `${F(a, n)} + ${F(b, n)} = ?`,
+      visual: vis(n, a),
+      options: fracOpts(r, n, [[r, 2 * n], [a * b, n], [r - 1, n], [r + 1, n]]),
+      answer: `${r}/${n}`,
+      explain: `El denominador NO cambia (${n}). Sumamos los de arriba: ${a} + ${b} = ${r} → ${F(r, n)}`,
+      after: async (st, w) => { await w(200); await flyIn('qp', a, r, w); }
+    };
+  }
+  if (l === 1 || l === 3) {
+    const n = l === 1 ? rnd(4, 8) : rnd(6, 10), a = rnd(3, n), b = rnd(1, a - 1), r = a - b;
+    return {
+      q: l === 1 ? `${F(a, n)} − ${F(b, n)} = ?`
+                 : `Quedaban ${F(a, n)} de tarta 🎂 y tu hermano se come ${F(b, n)} 😋. ¿Cuánta tarta queda?`,
+      visual: vis(n, a),
+      options: fracOpts(r, n, [[a + b, n], [r, 2 * n], [r + 1, n], [b, n]]),
+      answer: `${r}/${n}`,
+      explain: `Quitamos ${b} trozos de ${a}: ${a} − ${b} = ${r} → ${F(r, n)}. ¡El denominador sigue siendo ${n}!`,
+      after: async (st, w) => { await w(200); await eat('qp', r, a, w); }
+    };
+  }
+  const n = rnd(6, 10), a = rnd(1, n - 2), b = rnd(1, n - a), c = rnd(1, a + b - 1), r = a + b - c;
+  return {
+    q: `${F(a, n)} + ${F(b, n)} − ${F(c, n)} = ?`,
+    visual: vis(n, a),
+    options: fracOpts(r, n, [[a + b + c, n], [a + b, n], [r + 1, n], [r, 3 * n]]),
+    answer: `${r}/${n}`,
+    explain: `Paso a paso con los de arriba: ${a} + ${b} = ${a + b}, y ${a + b} − ${c} = ${r} → ${F(r, n)}`,
+    after: async (st, w) => { await w(200); await flyIn('qp', a, a + b, w); await w(500); await eat('qp', r, a + b, w); }
+  };
+}
+
+/* =========================================================
+   NIVEL 5: Fracción de un número
+   ========================================================= */
+function genOf(l) {
+  let d, q, k, e = pick(['🍬', '🍎', '🍓', '🧁', '⚽', '🐟', '🌟', '🍪']), text = null;
+  if (l <= 1) { d = l === 0 ? rnd(2, 3) : rnd(3, 5); q = rnd(2, l === 0 ? 4 : 5); k = 1; }
+  else if (l <= 3) { d = l === 2 ? rnd(3, 4) : rnd(4, 6); q = rnd(2, 5); k = rnd(2, d - 1); }
+  else { d = pick([3, 4, 5, 6]); q = rnd(3, 5); k = rnd(1, d - 1); }
+  const N = d * q, R = k * q;
+  if (l === 4) {
+    const ctx = pick([
+      [`En clase hay <b>${N}</b> niños y ${F(k, d)} van al cole en bus 🚌. ¿Cuántos van en bus?`, '🧒'],
+      [`Tienes <b>${N}</b> cromos y regalas ${F(k, d)} a tu mejor amigo. ¿Cuántos cromos regalas?`, '🃏'],
+      [`Una granjera tiene <b>${N}</b> gallinas y ${F(k, d)} están durmiendo 💤. ¿Cuántas duermen?`, '🐔']
+    ]);
+    text = ctx[0]; e = ctx[1];
+  }
+  return {
+    q: text || `¿Cuánto es ${F(k, d)} de <b>${N}</b> ${e}?`,
+    visual: emosHTML(N, e),
+    options: numOpts(R, [q, N - R, R + q, k + q, d, N]),
+    answer: String(R),
+    explain: `Repartimos ${N} en ${d} grupos iguales → ${N} ÷ ${d} = ${q}. ${k === 1 ? 'Cogemos 1 grupo' : `Cogemos ${k} grupos: ${q} × ${k}`} = <b>${R}</b>`,
+    after: (st, w) => groupAnim(st, N, d, k, e, w)
+  };
+}
+
+/* =========================================================
+   DEFINICIÓN DE NIVELES (teoría + generador de preguntas)
+   ========================================================= */
+const BLOCKS = [
+  { emoji: '🍕', title: '¿Qué es una fracción?', color: '#ff6b6b', gen: genQue, theory: [
+    { text: `¡Hola! Soy el <b>Profe Búho</b> 🦉. Mira esta pizza 🍕. Está <b>entera</b>: es <b>1 unidad</b>.`,
+      show: async st => { st.innerHTML = `${pie(1, 1, { id: 't' })}<div class="big appear">= 1 pizza</div>`; } },
+    { text: `La cortamos en <b>4 trozos IGUALES</b> 🔪. Cada trozo es <b>un cuarto</b> de la pizza.`,
+      show: async (st, w) => { st.innerHTML = pie(4, 4, { id: 't', cuts: true }); await w(1000); st.insertAdjacentHTML('beforeend', `<div class="big appear">4 trozos iguales</div>`); } },
+    { text: `Ahora coloreamos <b>3</b> de los <b>4</b> trozos. ¡Vamos a contarlos!`,
+      show: async (st, w) => {
+        st.innerHTML = `${pie(4, 0, { id: 't' })}<div class="big">${F('<span id="cnt">0</span>', 4)}</div>`;
+        await w(600);
+        for (let i = 0; i < 3; i++) { await fill('t', i, i + 1, w, 0); $('#cnt').textContent = i + 1; await w(700); }
+      } },
+    { text: `Así se escribe una fracción: <span class="num"><b>arriba</b></span> el <b class="num">numerador</b> (los trozos que cogemos) y <span class="den"><b>abajo</b></span> el <b class="den">denominador</b> (en cuántos trozos iguales está partido).`,
+      show: async st => {
+        st.innerHTML = `${pie(4, 3, { size: 170 })}<div class="anatomy"><div class="big">${F(3, 4)}</div>
+          <div class="labels"><div class="lab num appear" style="animation-delay:.3s">⬅ numerador: trozos que cogemos</div>
+          <div class="lab den appear" style="animation-delay:1.2s">⬅ denominador: trozos en total</div></div></div>`;
+      } },
+    { text: `¡Las fracciones están por todas partes! De una tableta de 5 onzas 🍫 te comes 2 → ${F(2, 5)}. Y si de 5 mascotas 2 son gatos 🐱, los gatos son ${F(2, 5)}.`,
+      show: async (st, w) => {
+        st.innerHTML = `<div class="col">${bar(5, 0, { id: 't', w: 260 })}<div class="big">${F(2, 5)}</div></div>
+          <div class="col"><div class="emos" id="pets"></div><div class="big">${F(2, 5)}</div></div>`;
+        await fill('t', 0, 2, w, 500);
+        for (const p of ['🐱', '🐱', '🐶', '🐶', '🐰']) { $('#pets').insertAdjacentHTML('beforeend', `<span class="emo ${p === '🐱' ? 'hi' : ''}">${p}</span>`); sfx.pop(); await w(300); }
+      } }
+  ]},
+  { emoji: '⚖️', title: 'Comparar fracciones', color: '#00b894', gen: genCmp, theory: [
+    { text: `Si los trozos son del <b>mismo tamaño</b> (mismo denominador), es fácil: tiene más quien tiene <b>más trozos</b>.`,
+      show: async (st, w) => {
+        st.innerHTML = `<div class="col"><div class="barrow"><div class="lbl">${F(2, 6)}</div>${bar(6, 0, { id: 'a', color: '#00b894', w: 280 })}</div>
+          <div class="barrow"><div class="lbl">${F(5, 6)}</div>${bar(6, 0, { id: 'b', color: '#00b894', w: 280 })}</div></div>`;
+        await fill('a', 0, 2, w); await fill('b', 0, 5, w); await w(300);
+        st.insertAdjacentHTML('beforeend', `<div class="full big appear">${F(5, 6)} &gt; ${F(2, 6)} 🏆</div>`);
+      } },
+    { text: `¡Ojo! 🤔 Si el <b>numerador es igual</b>, mira el denominador. Una pizza para 2 amigos o una pizza para 8 amigos... ¿qué trozo es más grande?`,
+      show: async (st, w) => {
+        st.innerHTML = `<div class="col">${pie(2, 0, { id: 'a', size: 170, cuts: true })}<div>👦👧</div><div class="big">${F(1, 2)}</div></div>
+          <div class="col">${pie(8, 0, { id: 'b', size: 170, cuts: true })}<div>👦👧🧒👶👦👧🧒👶</div><div class="big">${F(1, 8)}</div></div>`;
+        await w(1300); await fill('a', 0, 1, w, 500); await fill('b', 0, 1, w, 500);
+        st.insertAdjacentHTML('beforeend', `<div class="full card-rule appear">${F(1, 2)} &gt; ${F(1, 8)} · Cuantas <b>más partes</b>, más <b>pequeño</b> es cada trozo</div>`);
+      } },
+    { text: `Para comparar usamos <b>&gt;</b> (mayor que), <b>&lt;</b> (menor que) e <b>=</b> (igual). Truco: la boca del cocodrilo 🐊 siempre se abre hacia el <b>más grande</b>.`,
+      show: async st => {
+        st.innerHTML = `<div class="col">
+          <div class="big appear">${F(3, 5)} &gt; ${F(1, 5)}</div>
+          <div class="big appear" style="animation-delay:.7s">${F(1, 4)} &lt; ${F(1, 2)}</div>
+          <div class="big appear" style="animation-delay:1.4s">${F(2, 7)} = ${F(2, 7)}</div></div>
+          <div class="huge">🐊</div>`;
+      } }
+  ]},
+  { emoji: '🔁', title: 'Fracciones equivalentes', color: '#6c5ce7', gen: genEq, theory: [
+    { text: `Coloreamos la <b>mitad</b> de una pizza: ${F(1, 2)}.`,
+      show: async (st, w) => { st.innerHTML = `${pie(2, 0, { id: 't', color: '#a29bfe' })}<div class="big">${F(1, 2)}</div>`; await w(500); await fill('t', 0, 1, w); } },
+    { text: `Ahora cortamos cada trozo por la mitad ✂️. Hay <b>4</b> trozos y tenemos <b>2</b>: ${F(2, 4)}. ¡Pero es la misma cantidad de pizza!`,
+      show: async st => { st.innerHTML = `${pie(4, 2, { id: 't', color: '#a29bfe', cuts: true })}<div class="big appear" style="animation-delay:1s">${F(2, 4)}</div>`; } },
+    { text: `¡Otra vez! ✂️ Ahora son ${F(4, 8)}. Las tres fracciones <b>valen lo mismo</b>: son <b>equivalentes</b>.`,
+      show: async (st, w) => {
+        st.innerHTML = `${pie(8, 4, { id: 't', color: '#a29bfe', cuts: true })}`; await w(1600);
+        st.innerHTML = `<div class="col appear">${pie(2, 1, { size: 120, color: '#a29bfe' })}${F(1, 2)}</div><div class="big">=</div>
+          <div class="col appear" style="animation-delay:.4s">${pie(4, 2, { size: 120, color: '#a29bfe' })}${F(2, 4)}</div><div class="big">=</div>
+          <div class="col appear" style="animation-delay:.8s">${pie(8, 4, { size: 120, color: '#a29bfe' })}${F(4, 8)}</div>`;
+      } },
+    { text: `El truco ✨: multiplica (o divide) <b>arriba y abajo por el mismo número</b> y obtienes una fracción equivalente.`,
+      show: async st => {
+        st.innerHTML = `<div class="card-rule"><div class="big">${F(1, 2)} → ${F('1×2', '2×2')} = ${F(2, 4)}</div>
+          <div class="big appear" style="animation-delay:1s">${F(2, 3)} → ${F('2×3', '3×3')} = ${F(6, 9)}</div></div>`;
+      } }
+  ]},
+  { emoji: '➕', title: 'Sumar y restar', color: '#fd79a8', gen: genSum, theory: [
+    { text: `Vamos a sumar ${F(2, 8)} + ${F(3, 8)}. Tenemos 2 trozos... ¡y llegan 3 más! 🛬`,
+      show: async (st, w) => {
+        st.innerHTML = `<div class="col">${pie(8, 0, { id: 't', color: '#fd79a8' })}<div class="big" id="res">${F(2, 8)}</div></div>`;
+        await fill('t', 0, 2, w); await w(700);
+        $('#res').innerHTML = `${F(2, 8)} + ${F(3, 8)}`; await flyIn('t', 2, 5, w, 450); await w(400);
+        $('#res').innerHTML = `${F(2, 8)} + ${F(3, 8)} = ${F(5, 8)}`;
+      } },
+    { text: `¡Importante! El <b class="den">denominador NO cambia</b>: los trozos siguen siendo octavos. Solo se suman los <b class="num">de arriba</b>.`,
+      show: async st => {
+        st.innerHTML = `<div class="card-rule"><div class="big">✅ ${F(2, 8)} + ${F(3, 8)} = ${F(5, 8)}</div>
+          <div class="big appear" style="animation-delay:1s;opacity:.8">❌ ${F(2, 8)} + ${F(3, 8)} = ${F(5, 16)}</div>
+          <div class="appear" style="animation-delay:1.5s">¡Los de abajo no se suman!</div></div>`;
+      } },
+    { text: `Restar es <b>quitar trozos</b>. Tenías ${F(6, 8)} de pizza y te comes 2 trozos 😋...`,
+      show: async (st, w) => {
+        st.innerHTML = `<div class="col">${pie(8, 6, { id: 't', color: '#fd79a8' })}<div class="big" id="res">${F(6, 8)}</div></div>`;
+        await w(800); $('#res').innerHTML = `${F(6, 8)} − ${F(2, 8)}`;
+        await eat('t', 4, 6, w, 600); $('#res').innerHTML = `${F(6, 8)} − ${F(2, 8)} = ${F(4, 8)}`;
+      } },
+    { text: `Resumen: con el <b>mismo denominador</b>, sumamos o restamos los numeradores y el denominador se queda igual. ¡Así de fácil! 💪`,
+      show: async st => {
+        st.innerHTML = `<div class="card-rule"><div class="big">${F('a', 'n')} + ${F('b', 'n')} = ${F('a + b', 'n')}</div>
+          <div class="big appear" style="animation-delay:.8s">${F('a', 'n')} − ${F('b', 'n')} = ${F('a − b', 'n')}</div></div>`;
+      } }
+  ]},
+  { emoji: '🍬', title: 'Fracción de un número', color: '#fdcb6e', gen: genOf, theory: [
+    { text: `Tenemos <b>12 caramelos</b> 🍬. ¿Cuánto es ${F(1, 3)} de 12?`,
+      show: async st => { st.innerHTML = emosHTML(12, '🍬'); } },
+    { text: `El <b class="den">denominador (3)</b> nos dice en cuántos <b>grupos iguales</b> repartimos: 12 ÷ 3 = <b>4</b> en cada grupo.`,
+      show: async st => { st.innerHTML = groupsHTML(12, 3, '🍬') + `<div class="full big appear" style="animation-delay:1s">12 ÷ 3 = 4</div>`; } },
+    { text: `${F(1, 3)} es <b>UN</b> grupo → <b>4 caramelos</b> 🍬`,
+      show: (st, w) => groupAnim(st, 12, 3, 1, '🍬', w) },
+    { text: `¿Y ${F(2, 3)} de 12? ¡Pues <b>DOS</b> grupos! → <b>8 caramelos</b>`,
+      show: (st, w) => groupAnim(st, 12, 3, 2, '🍬', w) },
+    { text: `Truco mágico ✨: <b>divide</b> entre el de <span class="den"><b>abajo</b></span> y <b>multiplica</b> por el de <span class="num"><b>arriba</b></span>.`,
+      show: async st => {
+        st.innerHTML = `<div class="card-rule"><div class="big">${F(2, 3)} de 12</div>
+          <div class="big appear" style="animation-delay:.7s">12 ÷ <span class="den">3</span> = 4</div>
+          <div class="big appear" style="animation-delay:1.4s">4 × <span class="num">2</span> = 8 🎉</div></div>`;
+      } }
+  ]}
+];
+
+/* =========================================================
+   ESTADO Y PANTALLAS
+   ========================================================= */
+const LEVELS = [0, 1, 2, 3, 4, 4]; // dificultad de cada pregunta dentro del nivel
+const PRAISE = ['¡Genial! 🎉', '¡Eres un crack! 🌟', '¡Perfecto! 💯', '¡Muy bien! 👏', '¡Toma ya! 🚀', '¡Bravo! 🥳'];
+const state = { score: 0, streak: 0, block: 0, step: 0, q: 0, correct: 0, res: [], locked: false, Q: null, stars: loadStars() };
+
+function loadStars() { try { return JSON.parse(localStorage.getItem('fracc_stars')) || [0, 0, 0, 0, 0]; } catch (e) { return [0, 0, 0, 0, 0]; } }
+function saveStars() { try { localStorage.setItem('fracc_stars', JSON.stringify(state.stars)); } catch (e) {} }
+const starStr = n => '⭐'.repeat(n) + '☆'.repeat(3 - n);
+
+function hud() {
+  $('#score').textContent = `⭐ ${state.score}`;
+  $('#streak').textContent = `🔥 ${state.streak}`;
+  ['#score', '#streak'].forEach(s => { const el = $(s); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); });
+}
+
+function confetti(n = 60) {
+  const box = document.createElement('div'); box.className = 'confetti';
+  const items = ['🎉', '⭐', '🍕', '✨', '🎊'], cols = ['#ff6b6b', '#fdcb6e', '#00b894', '#6c5ce7', '#fd79a8', '#0984e3'];
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement('span');
+    if (Math.random() < .4) { s.className = 'cf'; s.textContent = pick(items); }
+    else { s.className = 'cf sq'; s.style.background = pick(cols); }
+    s.style.left = Math.random() * 100 + 'vw';
+    s.style.animationDuration = (1.6 + Math.random() * 1.6) + 's';
+    s.style.animationDelay = Math.random() * .5 + 's';
+    box.append(s);
+  }
+  document.body.append(box); setTimeout(() => box.remove(), 4000);
+}
+
+/* ----- Menú / mapa de niveles ----- */
+function goMenu() {
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  const cards = BLOCKS.map((b, i) => `<button class="lvl" style="--c:${b.color}" onclick="startBlock(${i})">
+      <div class="lvl-emo">${b.emoji}</div><div class="lvl-n">Nivel ${i + 1}</div><div class="lvl-t">${b.title}</div><div class="lvl-s">${starStr(state.stars[i])}</div></button>`).join('');
+  app.innerHTML = `<div class="card">
+    <h1>🍕 Fraccionópolis</h1>
+    <p class="sub">¡Aprende fracciones con pizzas, chocolate y caramelos!</p>
+    <div class="hero">${pie(8, 0, { id: 'hero', size: 170 })}</div>
+    <div class="row"><button class="btn go big-btn" onclick="startBlock(0)">¡Empezar aventura! 🚀</button></div>
+    <h2 style="text-align:center;margin-top:26px">🗺️ O elige un nivel</h2>
+    <div class="levels">${cards}</div></div>`;
+  // Animación decorativa en bucle
+  const w = waiter();
+  run(async () => { while (true) { await fill('hero', 0, 8, w, 160, false); await w(500); await eat('hero', 0, 8, w, 90, false); await w(300); } });
+}
+
+/* ----- Teoría ----- */
+function startBlock(i) { state.block = i; state.step = 0; showTheory(); }
+function theoryNav(d) { state.step += d; showTheory(); }
+function showTheory() {
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  const b = BLOCKS[state.block], st = b.theory[state.step], n = b.theory.length, last = state.step === n - 1;
+  app.innerHTML = `<div class="card">
+    <div class="top"><h2>${b.emoji} Nivel ${state.block + 1}: ${b.title}</h2><span class="tag">📖 Teoría ${state.step + 1}/${n}</span></div>
+    <div class="stage" id="stage"></div>
+    <div class="bubble"><div class="mascot">🦉</div><div id="btext">${st.text}</div><button class="icon" title="Leer en voz alta" onclick="speak()">🗣️</button></div>
+    <div class="row">
+      <button class="btn alt" ${state.step === 0 ? 'disabled' : ''} onclick="theoryNav(-1)">◀ Atrás</button>
+      <button class="btn alt" onclick="showTheory()">🔁 Repetir</button>
+      ${last ? `<button class="btn go" onclick="startQuiz()">¡A practicar! 🚀</button>` : `<button class="btn" onclick="theoryNav(1)">Siguiente ▶</button>`}
+    </div>
+    ${last ? '' : `<div class="skip"><a href="#" onclick="startQuiz();return false">Saltar teoría ⏭</a></div>`}</div>`;
+  const w = waiter();
+  run(st.show, $('#stage'), w);
+}
+
+/* ----- Preguntas ----- */
+function startQuiz() { state.q = 0; state.correct = 0; state.res = []; nextQuestion(); }
+function nextQuestion() {
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  if (state.q >= LEVELS.length) return blockEnd();
+  const b = BLOCKS[state.block], Q = b.gen(LEVELS[state.q]);
+  state.Q = Q; state.locked = false;
+  const dots = LEVELS.map((_, i) => `<span class="dot ${i < state.q ? (state.res[i] ? 'ok' : 'ko') : ''} ${i === state.q ? 'cur' : ''}"></span>`).join('');
+  app.innerHTML = `<div class="card">
+    <div class="top"><h2>${b.emoji} ${b.title}</h2><div class="dots">${dots}</div></div>
+    <div class="question">${Q.q}</div>
+    <div class="stage" id="stage"></div>
+    <div class="opts">${Q.options.map(o => `<button class="opt" data-val="${o.val}">${o.html}</button>`).join('')}</div>
+    <div id="fb"></div></div>`;
+  document.querySelectorAll('.opt').forEach(btn => btn.onclick = () => answer(btn));
+  const stage = $('#stage'), w = waiter();
+  if (typeof Q.visual === 'function') run(Q.visual, stage, w);
+  else { stage.innerHTML = Q.visual || ''; if (!Q.visual) stage.style.minHeight = '0'; }
+}
+
+function answer(btn) {
+  if (state.locked) return;
+  state.locked = true;
+  const Q = state.Q, ok = btn.dataset.val === Q.answer;
+  document.querySelectorAll('.opt').forEach(o => { o.disabled = true; if (o.dataset.val === Q.answer) o.classList.add('ok'); });
+  if (!ok) btn.classList.add('ko');
+  state.res[state.q] = ok;
+  if (ok) { state.correct++; state.streak++; state.score += 10 + (state.streak >= 3 ? 5 : 0); sfx.ok(); confetti(25); }
+  else { state.streak = 0; sfx.ko(); }
+  hud();
+  const fb = $('#fb');
+  fb.innerHTML = `<div class="feedback ${ok ? 'good' : 'bad'}">
+    <div class="fb-title">${ok ? pick(PRAISE) + (state.streak >= 3 ? ` <span class="combo">🔥 Racha x${state.streak} (+5)</span>` : '') : '¡Casi! 💪 Fíjate bien:'}</div>
+    <div>${Q.explain}</div>
+    <button class="btn go" id="nextBtn">${state.q === LEVELS.length - 1 ? 'Ver resultado 🏁' : 'Siguiente ▶'}</button></div>`;
+  $('#nextBtn').onclick = () => { state.q++; nextQuestion(); };
+  fb.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  // Animación de la solución
+  if (Q.after) { const w = waiter(); $('#stage').style.minHeight = ''; run(Q.after, $('#stage'), w); }
+}
+
+/* ----- Fin de nivel ----- */
+function blockEnd() {
+  token++;
+  const i = state.block, c = state.correct, total = LEVELS.length;
+  const s = c >= total ? 3 : c >= total - 2 ? 2 : c >= 2 ? 1 : 0;
+  if (s > state.stars[i]) { state.stars[i] = s; saveStars(); }
+  const msg = ['¡Sigue practicando, tú puedes! 💪', '¡Bien hecho! 👍', '¡Muy bien! 🌟', '¡PERFECTO! ¡Eres un genio de las fracciones! 🧠'][s];
+  const isLast = i === BLOCKS.length - 1;
+  app.innerHTML = `<div class="card center">
+    <div class="huge">${s === 3 ? '🏆' : s >= 2 ? '🎉' : s === 1 ? '🙂' : '🦉'}</div>
+    <h1>${msg}</h1>
+    <p style="font-size:1.4rem">Has acertado <b>${c}</b> de <b>${total}</b> preguntas</p>
+    <div class="stars">${[0, 1, 2].map(k => `<span style="animation-delay:${.3 + k * .4}s">${k < s ? '⭐' : '☆'}</span>`).join('')}</div>
+    <div class="row">
+      <button class="btn alt" onclick="startBlock(${i})">🔁 Repetir nivel</button>
+      <button class="btn alt" onclick="goMenu()">🗺️ Mapa</button>
+      ${isLast ? `<button class="btn go" onclick="finalScreen()">🏆 Ver mi diploma</button>`
+               : `<button class="btn go" onclick="startBlock(${i + 1})">Siguiente nivel ▶</button>`}
+    </div></div>`;
+  if (s >= 2) { sfx.win(); confetti(90); }
+}
+
+/* ----- Diploma final ----- */
+function finalScreen() {
+  token++;
+  const tot = state.stars.reduce((a, b) => a + b, 0);
+  app.innerHTML = `<div class="card center">
+    <div class="huge">🏆</div><h1>¡Enhorabuena!</h1>
+    <div class="diploma">
+      <div class="dip-t">DIPLOMA</div>
+      <div>Se concede a</div>
+      <input id="nm" placeholder="Escribe tu nombre ✏️" maxlength="30">
+      <div>el título de</div>
+      <div class="dip-big">Maestro/a de las Fracciones 🍕</div>
+      <div>${starStr(Math.round(tot / 5))} · ${tot}/15 estrellas · ${state.score} puntos</div>
+    </div>
+    <div class="row">
+      <button class="btn alt" onclick="window.print()">🖨️ Imprimir</button>
+      <button class="btn go" onclick="goMenu()">🗺️ Volver al mapa</button>
+    </div></div>`;
+  sfx.win(); confetti(140);
+}
+
+// ¡Arrancamos!
+goMenu();
+</script>
+</body>
+</html>
