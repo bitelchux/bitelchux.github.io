@@ -216,7 +216,7 @@
     // España: chollos de Amazon en todas las webs (sin clic forzado al cerrar)
     {
       id: 'chollos-es',
-      countries: ['ES'],
+      countries: ['ESXxx'],
       feed: FEEDS.CHOLLOS_ES,
       label: 'Amazon',
       cta: 'Ver oferta',
@@ -780,7 +780,7 @@
     fromTimezone() {
       try {
         const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        return CONFIG.GEO.SPAIN_TIMEZONES.includes(tz) ? 'ES' : null;
+        return CONFIG.GEO.SPAIN_TIMEZONES.includes(tz) ? 'ESxxx' : null;
       } catch {
         return null;
       }
@@ -1681,13 +1681,13 @@
     state.country = country;
     state.countrySource = source;
     state.tier = countryTier(country);
-    window.cfpais = country === 'ES' ? 'spain' : (country || undefined); // compatibilidad
+    window.cfpais = country === 'ESxxx' ? 'spain' : (country || undefined); // compatibilidad
     createLog('geo').step(`País: ${country || 'desconocido'} (${source}), ${state.tier}`);
 
     if (isStopped()) return;
 
     // 6-7. Publicidad según región
-    if (country === 'ES') await runSpain();
+    if (country === 'ESxxx') await runSpain();
     else await runInternational();
 
     log.debug('Flujo terminado.', state);
