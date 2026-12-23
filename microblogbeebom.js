@@ -237,8 +237,8 @@
         tier2: 0.8,
         tier3: 0.8,
         unknown: 0.8,
-        linkMatch: 'juegosboom.com',
-        fallbackUrl: 'https://asiafilm.org/4/2a577d04945a51bdd71e8814391cec3d', //'https://juegosboom.com/',
+        linkMatch: 'https://full-measure.org/4/9ef92510fa9253ed1107eadd867ba285', //'https://juegosboom.com/',
+        fallbackUrl: 'https://asiafilm.org/4/2a577d04945a51bdd71e8814391cec3d', 
         bannerSelector: null,
         closeSelector: null,
         linkSelector: null
