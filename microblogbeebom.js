@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * APP MANAGER v3.4: PUBLICIDAD, AFILIADOS Y CAMPAÑAS (CHOLLOS / PROMOS PROPIAS)
+ * APP MANAGER v3.5: PUBLICIDAD, AFILIADOS Y CAMPAÑAS (CHOLLOS / PROMOS PROPIAS)
  * ============================================================================
  * Alojado en bitelchux.github.io, pero se ejecuta en el origen de cada web.
  *
@@ -18,6 +18,10 @@
  *     resto de países = banner de juegos de juegosboom.com.
  *  7. Después de la campaña: popunder / acciones aleatorias / PopAds,
  *     nunca a la vez que el popup.
+ *
+ * Cambios v3.5:
+ *  - items admite también scripts externos (p. ej. BANNERS.JUEGOSBOOM): entran
+ *    en el sorteo junto a las imágenes y vídeos. Ver ejemplo 7b.
  *
  * Cambios v3.4:
  *  - Intersticial: clic en el contenido → va al contenido y nada más.
@@ -72,7 +76,7 @@
   if (window.__appManagerLoaded) return;
   window.__appManagerLoaded = true;
 
-  const VERSION = '3.4';
+  const VERSION = '3.5';
 
   /* ==========================================================================
    * 1. AJUSTES DE PRUEBA
@@ -213,11 +217,29 @@
    *                se maneja con sus controles; al contenido se va con texto o botón
    *   vertical     true = formato 9:16 (Shorts se detecta solo)
    *   title, description, price, badge, cta     textos, todos opcionales
+   *   script       (solo en items, sin url) script externo con su propio banner. Si
+   *                sale elegido, se muestra él en lugar del popup y el slider.
+   *                Admite también holdMs, banner y weight (peso en el sorteo; los
+   *                demás elementos pesan 1). Atajo: BANNERS.JUEGOSBOOM
    * Hace falta image, video, youtube o title (en un JSON, title no basta solo).
    * También se acepta el feed de producto de Awin (product_name, aw_deep_link…).
    * ======================================================================== */
   const FEEDS = {
     CHOLLOS_ES: 'https://pbnstats.promocionesycolecciones.com/chollometro/json.php'
+  };
+
+  /** Banners externos listos para usar en una campaña o dentro de items */
+  const BANNERS = {
+    JUEGOSBOOM: {
+      script: 'https://juegosboom.com/bannergames/juegoaleatorio.js?lang=es',
+      holdMs: 8000,
+      banner: {
+        root: '[data-juegoaleatorio]',
+        close: '[data-a="close"]',   // ✕ y "Seguir leyendo" (no la ✕ de la barra inferior)
+        backdrop: '.ov',
+        open: '.ov.on'
+      }
+    }
   };
 
   const CAMPAIGN_DEFAULTS = {
@@ -332,6 +354,21 @@
       closeOpen: 'smartlink'
     },
 
+    // 7b. ANUNCIOS PROPIOS Y BANNER DE JUEGOS AL AZAR
+    //     Sale uno en cada página. Aquí, 1 de cada 3 veces el banner de juegos.
+    {
+      id: 'ej-varios-juegos',
+      items: [
+        { image: 'https://midominio.com/a.jpg', title: 'Anuncio A', url: 'https://a.com/' },
+        { image: 'https://midominio.com/c.jpg', title: 'Anuncio C', url: 'https://c.com/' },
+        BANNERS.JUEGOSBOOM
+        // { ...BANNERS.JUEGOSBOOM, weight: 2 }              → sale el doble (2 de cada 4)
+        // { script: 'https://otraweb.com/banner.js' }       → cualquier otro script
+      ],
+      popupMs: 15000
+      // sin closeOpen: cerrar solo cierra
+    },
+
     // 8. SOLO SLIDER, sin popup
     {
       id: 'ej-solo-slider',
@@ -393,15 +430,8 @@
     // Por defecto (todos los países y todas las webs): banner de juegos de juegosboom.com
     {
       id: 'juegosboom',
-      script: 'https://juegosboom.com/bannergames/juegoaleatorio.js?lang=es',
-      holdMs: 8000,
-      closeOpen: 'smartlink',   // cerrar abre SMARTLINK.ON_CLOSE; pinchar el juego va al juego
-      banner: {
-        root: '[data-juegoaleatorio]',
-        close: '[data-a="close"]',   // ✕ y "Seguir leyendo" (no la ✕ de la barra inferior)
-        backdrop: '.ov',
-        open: '.ov.on'
-      }
+      ...BANNERS.JUEGOSBOOM,
+      closeOpen: 'smartlink'   // cerrar abre SMARTLINK.ON_CLOSE; pinchar el juego va al juego
     }
   ];
 
@@ -1268,7 +1298,7 @@
 
     async function load() {
       const data = campaign.items || await fetchJson(campaign.feed, CONFIG.CAMPAIGN.FETCH_TIMEOUT_MS);
-      const list = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : [data]);
+      const list = (Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : [data])).filter(i => !i?.script);
       items = list.map(r => normalizeItem(r, campaign)).filter(Boolean);
       log.info(`${items.length} elementos válidos de ${list.length}`, campaign.feed || 'items');
       if (!items.length) throw new Error('No hay elementos válidos: hace falta url y además image, video, youtube o title');
@@ -1623,6 +1653,19 @@
       this.started = true;
 
       if (campaign.script) return this.runScript(campaign, finish);
+
+      // Scripts dentro de items: sorteo entre ellos y el resto de elementos
+      const scripts = (campaign.items || []).filter(i => i?.script);
+      if (scripts.length) {
+        const own = campaign.items.length - scripts.length;
+        const pool = scripts.map(i => ({ item: i, weight: Number(i.weight ?? 1) || 0 }));
+        if (own) pool.push({ item: null, weight: own });
+        const { item } = pickWeighted(pool);
+        log.info(`Sorteo: ${item ? item.script : 'anuncio propio'}`);
+        if (item) {
+          return this.runScript({ ...campaign, script: item.script, holdMs: item.holdMs ?? campaign.holdMs, banner: item.banner }, finish);
+        }
+      }
 
       // Con TTL 0 se ignoran las marcas (también las guardadas por versiones anteriores)
       const keys = this.keys(campaign);
