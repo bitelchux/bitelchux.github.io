@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * APP MANAGER v3.3.1: PUBLICIDAD, AFILIADOS Y CAMPAÑAS (CHOLLOS / PROMOS PROPIAS)
+ * APP MANAGER v3.4: PUBLICIDAD, AFILIADOS Y CAMPAÑAS (CHOLLOS / PROMOS PROPIAS)
  * ============================================================================
  * Alojado en bitelchux.github.io, pero se ejecuta en el origen de cada web.
  *
@@ -19,13 +19,26 @@
  *  7. Después de la campaña: popunder / acciones aleatorias / PopAds,
  *     nunca a la vez que el popup.
  *
+ * Cambios v3.4:
+ *  - Intersticial: clic en el contenido → va al contenido y nada más.
+ *    Cerrarlo (✕, "Seguir leyendo" o clic fuera) → sale el smartlink.
+ *    Como mucho un smartlink por página (CONFIG.POPUNDER.AFTER_INTERSTITIAL).
+ *  - closeOpen admite forma corta: 'smartlink' | 'content' | 'https://…'
+ *  - Intersticiales propios sin JSON: campo "items" en la campaña, con imagen,
+ *    vídeo MP4/WebM, YouTube o solo texto. Ver EJEMPLOS encima de CAMPAIGNS.
+ *  - popupMs: 0 = el popup no se cierra solo.
+ *  - ?am_campaign=ID muestra esa campaña aunque esté desactivada o no toque.
+ *  - Corregido: el cierre del banner de juegosboom no se detectaba (linkMatch
+ *    tenía la URL del smartlink en vez de la de juegosboom).
+ *  - El popunder se abre con noopener: el anunciante ya no puede redirigir la web.
+ *
  * Cambios v3.3.1:
  *  - NO_ADSENSE_HOSTS: webs donde nunca se detecta AdSense (infoenbolas.com,
  *    con y sin www). Manda sobre la detección real y sobre ?mockadsense=1.
  *
  * Cambios v3.3:
- *  - window.dontForceGameClick = true en una web → el banner de juegos nunca
- *    abre el juego al cerrar (sin definir o false → se aplica closeOpen).
+ *  - window.dontForceGameClick = true en una web → cerrar el intersticial nunca
+ *    abre nada (sin definir o false → se aplica closeOpen).
  *    Se comprueba en el momento del clic y manda sobre ?am_closeopen=1.
  *
  * Cambios v3.2:
@@ -48,6 +61,7 @@
  *   ?mockadsense=1|0   simula que la página tiene / no tiene AdSense (ídem)
  *   ?mocklocation=off  quita la simulación (igual con mockadsense=off)
  *   ?am_closeopen=1|0  fuerza que al cerrar se abra siempre (1) o nunca (0)
+ *   ?am_campaign=ID    fuerza una campaña (ignora enabled, webs y países); off la quita
  *   ?am_debug=1        logs detallados
  *   ?am_reset=1        borra las marcas guardadas antes de empezar
  */
@@ -58,7 +72,7 @@
   if (window.__appManagerLoaded) return;
   window.__appManagerLoaded = true;
 
-  const VERSION = '3.3.1';
+  const VERSION = '3.4';
 
   /* ==========================================================================
    * 1. AJUSTES DE PRUEBA
@@ -76,6 +90,13 @@
    * Manda sobre ?mockadsense=1.
    */
   const NO_ADSENSE_HOSTS = ['infoenbolas.com'];
+
+  /** Smartlinks. ON_CLOSE = el que sale al cerrar el intersticial (null = el de la web) */
+  const SMARTLINK = {
+    MAINSTREAM: 'https://auctionr.org/4/ca6fe018d69873f98382f717bc646ca6',
+    ADULT:      'https://asiafilm.org/4/2a577d04945a51bdd71e8814391cec3d',
+    ON_CLOSE:   'https://full-measure.org/4/9ef92510fa9253ed1107eadd867ba285'
+  };
 
   /** Logs detallados (también con ?am_debug=1) */
   const DEBUG_MODE = false;
@@ -141,47 +162,59 @@
    * Pon las específicas (por dominio o país) antes que las generales: la
    * última, sin filtros, es la que se usa para todo lo demás.
    *
-   * Hay dos tipos:
-   *   - con feed   → popup + slider propios a partir de un JSON
-   *   - con script → carga un script externo que pinta su propio banner
-   *                  (p. ej. el de juegosboom.com)
+   * Hay tres tipos (pon uno de estos campos):
+   *   items    lista escrita aquí mismo → popup + slider propios (lo más fácil)
+   *   feed     lo mismo, pero la lista se descarga de un JSON
+   *   script   script externo que pinta su propio banner (juegosboom.com)
    *
-   * Campos de una campaña (todos opcionales salvo id y feed o script):
-   *   id              nombre único (también se usa para recordar si ya vio el popup)
+   * Campos de una campaña (todos opcionales salvo id y items / feed / script):
+   *   id              nombre único
    *   enabled         false = desactivada
    *   sites           ['midominio.es', …]   solo en estas webs (y subdominios)
-   *   excludeSites    ['otro.es', …]         nunca en estas
-   *   countries       ['ES', 'MX', …]        solo para visitantes de estos países
+   *   excludeSites    ['otro.es', …]        nunca en estas
+   *   countries       ['ES', 'MX', …]       solo visitantes de estos países
    *   excludeCountries
-   *   feed            URL del JSON (popup + slider)
-   *   script          URL de un script con su propio banner (en lugar de feed)
-   *   holdMs          solo con script: ms que se espera antes de seguir con el
-   *                   popunder/PopAds, para que no se pisen con su intersticial
-   *   label           etiqueta del popup ("Amazon", "Recomendado"…); '' = sin etiqueta
+   *   label           etiqueta del popup ("Amazon", "Publicidad"…); '' = sin etiqueta
    *   cta             texto del botón del slider
    *   popupCta        texto del botón del popup (por defecto = cta)
    *   rel             rel de los enlaces
-   *   accent          color principal del popup y del slider
+   *   accent          color principal, en formato '#rrggbb'
    *   popup           false = solo slider
    *   slider          false = solo popup
-   *   popupMs         ms que el popup se queda en pantalla (null = POPUP_AUTOCLOSE_MS)
-   *   closeOpen       null = cerrar solo cierra. Objeto = al cerrar, se abre el
-   *                   contenido con esta probabilidad (0 a 1) según el tier:
-   *     tier1, tier2, tier3, unknown   probabilidad por tier
-   *     Solo para campañas con script (banner externo):
-   *     linkMatch       texto que debe contener el enlace del banner (p. ej. 'juegosboom.com');
-   *                     sirve para reconocer el banner y sacar la URL del juego
-   *     fallbackUrl     URL si no se encuentra el enlace dentro del banner
-   *     bannerSelector  selector CSS exacto del banner (null = detección automática)
-   *     closeSelector   selector CSS exacto del botón de cerrar (null = automático)
-   *     linkSelector    selector CSS exacto del enlace del juego (null = automático)
-   *   En el banner externo, window.dontForceGameClick = true lo desactiva.
+   *   popupMs         ms que el popup se queda en pantalla. 0 = no se cierra solo.
+   *                   null = POPUP_AUTOCLOSE_MS
+   *   holdMs          solo con script: ms mínimos antes de activar popunder/PopAds
+   *   closeOpen       qué se abre cuando el visitante CIERRA el intersticial:
+   *                     null            nada
+   *                     'smartlink'     SMARTLINK.ON_CLOSE, siempre
+   *                     'content'       el contenido anunciado, siempre
+   *                     'https://…'     esa URL, siempre
+   *                     { open: 'smartlink', tier1: 1, tier2: 0.5, tier3: 0.2, unknown: 0 }
+   *                                     lo mismo con probabilidad (0 a 1) por tier
+   *                   Si se cierra solo (popupMs) o con Escape no se abre nada: el
+   *                   navegador lo bloquearía. En ese caso el smartlink sale en el
+   *                   siguiente clic en la página, si la web tiene popunder.
+   *                   window.dontForceGameClick = true lo desactiva en una web.
+   *   banner          solo con script: selectores para reconocer el banner externo
+   *     root            contenedor del banner
+   *     close           botones que cierran el intersticial
+   *     backdrop        fondo oscuro: un clic justo en él también es cerrar
+   *     open            existe mientras el intersticial está en pantalla
+   *     Sin "banner" se detecta solo: contenedor fijo con botón ✕ / "Cerrar".
    *
-   * Formato del JSON: un array (o { "items": [...] }) de objetos con
-   *   title, image, url                obligatorios
-   *   description, price, badge, cta   opcionales (badge y cta pisan los de la campaña)
-   * También se acepta el formato de feed de producto de Awin
-   * (product_name, merchant_image_url, aw_deep_link, display_price…).
+   * Campos de cada elemento (en items o en el JSON):
+   *   url          OBLIGATORIO. Destino al pinchar ('https://…' o '/pagina')
+   *   image        imagen
+   *   video        vídeo .mp4 o .webm (arranca solo, sin sonido y en bucle)
+   *   poster       con video: imagen mientras carga; también es la del slider
+   *   controls     con video: true = controles y sonido. Entonces pinchar el vídeo
+   *                lo maneja y al contenido se va con el texto o el botón
+   *   youtube      enlace de YouTube (normal, youtu.be o Shorts) o su ID. El vídeo
+   *                se maneja con sus controles; al contenido se va con texto o botón
+   *   vertical     true = formato 9:16 (Shorts se detecta solo)
+   *   title, description, price, badge, cta     textos, todos opcionales
+   * Hace falta image, video, youtube o title (en un JSON, title no basta solo).
+   * También se acepta el feed de producto de Awin (product_name, aw_deep_link…).
    * ======================================================================== */
   const FEEDS = {
     CHOLLOS_ES: 'https://pbnstats.promocionesycolecciones.com/chollometro/json.php'
@@ -197,22 +230,152 @@
     popup: true,
     slider: true,
     holdMs: 8000,
-    popupMs: null,     // ms que se ve el popup; null = CONFIG.CAMPAIGN.POPUP_AUTOCLOSE_MS
+    popupMs: null,     // null = CONFIG.CAMPAIGN.POPUP_AUTOCLOSE_MS; 0 = no se cierra solo
     closeOpen: null    // null = cerrar no abre nada
   };
 
-  const CAMPAIGNS = [
-    /* Ejemplo: promos de tus webs para Latinoamérica en todas las webs
-    {
-      id: 'mis-webs-latam',
-      countries: ['MX', 'AR', 'CO', 'CL', 'PE'],
-      feed: 'https://bitelchux.github.io/promos/latam.json',
-      label: 'Te recomendamos',
-      cta: 'Visitar',
-      closeOpen: { tier1: 0.8, tier2: 0.8, tier3: 0.8, unknown: 0.8 }
-    },
-    */
+  /* --------------------------------------------------------------------------
+   * EJEMPLOS
+   * Copia uno dentro de CAMPAIGNS, ENCIMA de las que ya hay, y cambia las URLs.
+   * Para verlo sin esperar a que toque: tuweb.com/?am_campaign=ID
+   * --------------------------------------------------------------------------
 
+    // 1. IMAGEN + TEXTO + ENLACE. Al cerrar, smartlink.
+    {
+      id: 'ej-imagen',
+      items: [{
+        image: 'https://midominio.com/promo.jpg',
+        title: 'Título del anuncio',
+        description: 'Una frase que explique la oferta',
+        url: 'https://destino.com/'
+      }],
+      cta: 'Ver más',
+      slider: false,
+      popupMs: 0,
+      closeOpen: 'smartlink'
+    },
+
+    // 2. SOLO IMAGEN (creatividad ya diseñada, sin textos ni botón)
+    {
+      id: 'ej-solo-imagen',
+      items: [{ image: 'https://midominio.com/creatividad.jpg', url: 'https://destino.com/' }],
+      slider: false,
+      popupMs: 0,
+      closeOpen: 'smartlink'
+    },
+
+    // 3. VÍDEO MP4 + TEXTO + ENLACE (sin sonido, en bucle; pinchar el vídeo lleva al enlace)
+    {
+      id: 'ej-video',
+      items: [{
+        video: 'https://midominio.com/promo.mp4',
+        poster: 'https://midominio.com/promo.jpg',   // opcional
+        title: 'Título del anuncio',
+        description: 'Texto debajo del vídeo',
+        url: 'https://destino.com/',
+        cta: 'Jugar ahora'
+      }],
+      slider: false,
+      popupMs: 0,
+      closeOpen: 'smartlink'
+    },
+
+    // 4. VÍDEO VERTICAL (tipo TikTok) CON CONTROLES Y SONIDO
+    {
+      id: 'ej-video-vertical',
+      items: [{
+        video: 'https://midominio.com/tiktok.mp4',
+        vertical: true,
+        controls: true,
+        title: 'Título del anuncio',
+        url: 'https://destino.com/'
+      }],
+      slider: false,
+      popupMs: 0,
+      closeOpen: 'smartlink'
+    },
+
+    // 5. YOUTUBE O SHORTS + TEXTO + ENLACE
+    {
+      id: 'ej-youtube',
+      items: [{
+        youtube: 'https://www.youtube.com/watch?v=XXXXXXXXXXX',   // o /shorts/… o youtu.be/…
+        title: 'Título del anuncio',
+        url: 'https://destino.com/'
+      }],
+      slider: false,
+      popupMs: 0,
+      closeOpen: 'smartlink'
+    },
+
+    // 6. SOLO TEXTO
+    {
+      id: 'ej-texto',
+      items: [{ title: 'Únete al canal de Telegram', description: 'Avisos cada día', url: 'https://t.me/micanal' }],
+      cta: 'Unirme',
+      slider: false,
+      closeOpen: 'smartlink'
+    },
+
+    // 7. VARIOS ANUNCIOS: el popup enseña uno al azar y el slider va rotando
+    {
+      id: 'ej-varios',
+      label: 'Publicidad',
+      cta: 'Visitar',
+      accent: '#16a34a',
+      items: [
+        { image: 'https://midominio.com/a.jpg', title: 'Anuncio A', url: 'https://a.com/' },
+        { video: 'https://midominio.com/b.mp4', poster: 'https://midominio.com/b.jpg', title: 'Anuncio B', url: 'https://b.com/' },
+        { image: 'https://midominio.com/c.jpg', title: 'Anuncio C', price: '19,99', badge: '-50 %', cta: 'Comprar', url: 'https://c.com/' }
+      ],
+      popupMs: 15000,          // se cierra solo a los 15 s
+      closeOpen: 'smartlink'
+    },
+
+    // 8. SOLO SLIDER, sin popup
+    {
+      id: 'ej-solo-slider',
+      popup: false,
+      items: [{ image: 'https://midominio.com/a.jpg', title: 'Anuncio A', url: 'https://a.com/' }]
+    },
+
+    // 9. SOLO EN ALGUNAS WEBS Y PAÍSES
+    {
+      id: 'ej-segmentada',
+      sites: ['scrabblemania.es', 'calculatunota.es'],   // o excludeSites: […]
+      countries: ['MX', 'AR', 'CO', 'CL', 'PE'],         // o excludeCountries: […]
+      items: [{ image: 'https://midominio.com/a.jpg', title: 'Anuncio A', url: 'https://a.com/' }],
+      closeOpen: 'smartlink'
+    },
+
+    // 10. LISTA EN UN JSON EXTERNO (cambias los anuncios sin tocar este script)
+    //     El JSON: [ { "image": "…", "title": "…", "url": "…" }, { "video": "…", "url": "…" } ]
+    //     Su servidor tiene que permitir CORS (Access-Control-Allow-Origin: *)
+    {
+      id: 'ej-json',
+      feed: 'https://midominio.com/promos.json',
+      closeOpen: 'smartlink'
+    },
+
+    // 11. SCRIPT EXTERNO con su propio banner
+    {
+      id: 'ej-script',
+      script: 'https://otraweb.com/banner.js',
+      holdMs: 8000,
+      closeOpen: 'smartlink'
+      // banner: { root: '#su-banner', close: '.su-boton-cerrar' }   // si no detecta el cierre
+    },
+
+    // 12. OPCIONES DE closeOpen (valen para cualquier campaña)
+    closeOpen: null,                      // cerrar solo cierra
+    closeOpen: 'smartlink',               // siempre el smartlink
+    closeOpen: 'content',                 // siempre el contenido anunciado
+    closeOpen: 'https://otro-link.com/',  // siempre esta URL
+    closeOpen: { open: 'smartlink', tier1: 1, tier2: 0.8, tier3: 0.5, unknown: 0.5 },
+
+   * ------------------------------------------------------------------------ */
+
+  const CAMPAIGNS = [
     // España: chollos de Amazon en todas las webs (sin clic forzado al cerrar)
     {
       id: 'chollos-es',
@@ -232,16 +395,12 @@
       id: 'juegosboom',
       script: 'https://juegosboom.com/bannergames/juegoaleatorio.js?lang=es',
       holdMs: 8000,
-      closeOpen: {
-        tier1: 0.8,       // 20 % de los cierres abren el juego
-        tier2: 0.8,
-        tier3: 0.8,
-        unknown: 0.8,
-        linkMatch: 'https://full-measure.org/4/9ef92510fa9253ed1107eadd867ba285', //'https://juegosboom.com/',
-        fallbackUrl: 'https://full-measure.org/4/9ef92510fa9253ed1107eadd867ba285', 
-        bannerSelector: null,
-        closeSelector: null,
-        linkSelector: null
+      closeOpen: 'smartlink',   // cerrar abre SMARTLINK.ON_CLOSE; pinchar el juego va al juego
+      banner: {
+        root: '[data-juegoaleatorio]',
+        close: '[data-a="close"]',   // ✕ y "Seguir leyendo" (no la ✕ de la barra inferior)
+        backdrop: '.ov',
+        open: '.ov.on'
       }
     }
   ];
@@ -249,11 +408,6 @@
   /* ==========================================================================
    * 5. CONFIGURACIÓN GENERAL
    * ======================================================================== */
-  const SMARTLINK = {
-    MAINSTREAM: 'https://auctionr.org/4/ca6fe018d69873f98382f717bc646ca6',
-    ADULT:      'https://asiafilm.org/4/2a577d04945a51bdd71e8814391cec3d'
-  };
-
   const HOUR = 3600 * 1000;
 
   const CONFIG = {
@@ -287,6 +441,8 @@
     POPUNDER: {
       KEY: 'am_popunder',
       TTL_MS: 0,                      // 0 = popunder en cada página (primer clic); p. ej. 12 * HOUR
+      AFTER_INTERSTITIAL: false,      // false = si ya fue al contenido o ya salió el smartlink al
+                                      // cerrar, no hay otro popunder en esa página. true = sí lo hay
       ADSTERRA_POPUNDERS: ['https://sufae.com/1/a4e7557f2067c4c0f922d9747a61a17f'],
       ADSTERRA_SOCIAL: 'https://carwheelcn.com/14/e8e9237d7e6c9674010946d09842f465'
     },
@@ -375,7 +531,7 @@
     version: VERSION,
     host: BARE_HOST,
     siteConfig: site.configKey,
-    mock: { location: null, adsense: null, closeOpen: null },
+    mock: { location: null, adsense: null, closeOpen: null, campaign: null },
     forceNoAdsense: FORCE_NO_ADSENSE, // true = web en NO_ADSENSE_HOSTS
     country: null,
     countrySource: null,
@@ -384,6 +540,8 @@
     stopped: false,        // true = se ha parado toda la publicidad
     campaign: null,
     campaignResult: null,
+    interstitial: null,    // 'contenido' | 'cierre' (qué hizo el visitante con él)
+    popunderDone: false,   // true = no se abre (otro) popunder en esta página
     closeOpens: [],        // decisiones de "abrir al cerrar"
     actions: []
   };
@@ -434,6 +592,9 @@
   const isOwnUi = (el) => !!el?.closest?.('[data-am-ui]');
 
   const openInNewTab = (url) => window.open(url, '_blank', 'noopener');
+
+  /** Ventana emergente. noopener: la página abierta no puede redirigir la nuestra */
+  const openPopup = (url) => window.open(url, '_blank', 'noopener,width=1024,height=768,resizable=1,toolbar=1,location=1,menubar=1,status=1,scrollbars=1');
 
   /**
    * Almacenamiento con caducidad opcional.
@@ -530,6 +691,27 @@
     img.src = src;
   });
 
+  /** Resuelve cuando el vídeo tiene ya el primer fotograma */
+  const preloadVideo = (src, timeoutMs) => new Promise((resolve, reject) => {
+    const video = document.createElement('video');
+    const timer = setTimeout(() => done(new Error('Timeout de vídeo')), timeoutMs);
+    const done = (err) => {
+      clearTimeout(timer);
+      video.onloadeddata = video.onerror = null;
+      video.removeAttribute('src'); // corta esta descarga; el popup crea su propio <video>
+      video.load();
+      if (err) reject(err); else resolve(src);
+    };
+    video.muted = true;
+    video.preload = 'auto';
+    video.playsInline = true;
+    video.onloadeddata = () => done();
+    // En iOS (ahorro de datos) no hay datos hasta reproducir: bastan los metadatos
+    video.onloadedmetadata = () => setTimeout(() => { if (video.onloadeddata) done(); }, 1500);
+    video.onerror = () => done(new Error('Error cargando vídeo'));
+    video.src = src;
+  });
+
   /* ==========================================================================
    * TIER Y "ABRIR AL CERRAR"
    * ======================================================================== */
@@ -540,24 +722,55 @@
     return 'tier3';
   }
 
-  /**
-   * Decide al azar si, al cerrar, se abre el contenido de la campaña.
-   * Usa la probabilidad del tier del visitante (campaign.closeOpen[tier]).
-   * ?am_closeopen=1|0 fuerza el resultado para pruebas.
-   */
-  function rollCloseOpen(campaign, log) {
-    const cfg = campaign.closeOpen;
-    if (!cfg) return false;
-
-    const tier = state.tier || 'unknown';
-    let p = Math.min(1, Math.max(0, Number(cfg[tier]) || 0));
-    if (state.mock.closeOpen !== null) p = state.mock.closeOpen ? 1 : 0;
-
-    const open = Math.random() < p;
-    state.closeOpens.push({ campaign: campaign.id, tier, probability: p, opened: open });
-    log.info(`Al cerrar (${tier}, probabilidad ${Math.round(p * 100)} %): ${open ? 'se abre el contenido' : 'no se abre'}`);
-    return open;
+  /** closeOpen en forma corta ('smartlink', 'content' o URL) → objeto con probabilidad 1 */
+  function normalizeCloseOpen(value) {
+    if (!value) return null;
+    if (typeof value === 'string') return { open: value, tier1: 1, tier2: 1, tier3: 1, unknown: 1 };
+    return { open: 'content', ...value };
   }
+
+  /** Qué hacer cuando el visitante interactúa con el intersticial (propio o externo) */
+  const interstitial = {
+    /** Fue al contenido: no se abre nada más */
+    contentClicked(campaign, log) {
+      state.interstitial = 'contenido';
+      if (campaign.closeOpen && !CONFIG.POPUNDER.AFTER_INTERSTITIAL) state.popunderDone = true;
+      log.info('Clic en el contenido del intersticial.');
+    },
+
+    /**
+     * Lo ha cerrado con un clic: abre lo que diga closeOpen.
+     * Hay que llamarlo dentro del propio clic o el navegador bloquea la ventana.
+     */
+    closed(campaign, contentUrl, log) {
+      state.interstitial = 'cierre';
+      const cfg = campaign.closeOpen;
+      if (!cfg) return;
+
+      const tier = state.tier || 'unknown';
+      if (window.dontForceGameClick === true) {
+        state.closeOpens.push({ campaign: campaign.id, tier, opened: false, reason: 'dontForceGameClick' });
+        return log.info('window.dontForceGameClick = true → no se abre nada al cerrar.');
+      }
+
+      let p = Math.min(1, Math.max(0, Number(cfg[tier]) || 0));
+      if (state.mock.closeOpen !== null) p = state.mock.closeOpen ? 1 : 0;
+      const open = Math.random() < p;
+      state.closeOpens.push({ campaign: campaign.id, tier, probability: p, opened: open });
+      log.info(`Al cerrar (${tier}, probabilidad ${Math.round(p * 100)} %): ${open ? 'se abre ' + cfg.open : 'no se abre nada'}`);
+      if (!open) return;
+
+      if (cfg.open === 'content') {
+        if (!contentUrl) return log.warn('No se encontró la URL del contenido.');
+        openInNewTab(contentUrl);
+      } else {
+        openPopup(cfg.open === 'smartlink' ? (SMARTLINK.ON_CLOSE || smartlinkUrl()) : cfg.open);
+        const ttl = CONFIG.POPUNDER.TTL_MS;
+        if (ttl > 0) store.set(CONFIG.POPUNDER.KEY, true, { ttl });
+      }
+      if (!CONFIG.POPUNDER.AFTER_INTERSTITIAL) state.popunderDone = true;
+    }
+  };
 
   /* ==========================================================================
    * ADSENSE
@@ -880,7 +1093,14 @@
     #offer-overlay.visible #offer-interstitial { transform: scale(1); opacity: 1; }
     #offer-int-img-wrap { width: 100%; height: 210px; background: #1f1f23; }
     #offer-int-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    /* Vídeo, imagen vertical o creatividad sin texto: se ve entera */
+    #offer-int-img-wrap.full { height: auto; background: #000; line-height: 0; text-align: center; }
+    #offer-int-img-wrap.full #offer-int-img { height: auto; max-height: 62vh; object-fit: contain; }
+    #offer-int-img-wrap iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; display: block; }
+    #offer-int-img-wrap.vertical iframe { width: auto; height: 62vh; max-width: 100%; aspect-ratio: 9 / 16; margin: 0 auto; }
     #offer-int-body { padding: 20px; }
+    #offer-int-img-wrap.none + #offer-int-body { padding-top: 52px; }
+    #offer-int-img-wrap.none { display: none; }
     #offer-int-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
     #offer-int-meta:empty { display: none; }
     .int-badge-store { background: var(--am-accent); color: var(--am-accent-text); font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 20px; }
@@ -964,20 +1184,34 @@
 
   /** Primera campaña activa que encaja con esta web y este país */
   function resolveCampaign(country) {
+    const forced = state.mock.campaign; // ?am_campaign=ID
     for (const raw of CAMPAIGNS) {
       const c = { ...CAMPAIGN_DEFAULTS, ...raw };
-      if (!c.enabled || !c.id || !(c.feed || c.script)) continue;
+      if (!c.id || !(c.items || c.feed || c.script)) continue;
+      c.closeOpen = normalizeCloseOpen(c.closeOpen);
+      c.popupCta = c.popupCta || c.cta;
+      if (forced) {
+        if (c.id.toLowerCase() === forced) return Object.freeze(c);
+        continue;
+      }
+      if (!c.enabled) continue;
       if (c.sites && !hostMatches(c.sites)) continue;
       if (c.excludeSites && hostMatches(c.excludeSites)) continue;
       if (c.countries && !c.countries.includes(country)) continue;
       if (c.excludeCountries && c.excludeCountries.includes(country)) continue;
-      return Object.freeze({ ...c, popupCta: c.popupCta || c.cta });
+      return Object.freeze(c);
     }
     return null;
   }
 
+  /** ID de un vídeo de YouTube a partir de su enlace (watch, youtu.be, shorts, embed) o del propio ID */
+  function youtubeId(value) {
+    const m = /(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/|^)([\w-]{11})(?:$|[?&#/])/.exec(value);
+    return m ? m[1] : '';
+  }
+
   /**
-   * Convierte un elemento del JSON en { title, image, url, … } o null.
+   * Convierte un elemento de items o del JSON en { title, image, url, … } o null.
    * Acepta el formato propio (title/image/url) y el de feed de producto de Awin
    * (product_name, merchant_image_url, aw_deep_link, display_price…).
    */
@@ -994,7 +1228,12 @@
     const title = pick('title', 'name', 'product_name');
     const image = pick('image', 'img', 'imagen', 'merchant_image_url');
     const url   = pick('url', 'link', 'href', 'aw_deep_link');
-    if (!title || !image || !/^https?:\/\//i.test(url)) return null;
+    const video = pick('video');
+    const youtubeUrl = pick('youtube');
+    const youtube = youtubeId(youtubeUrl);
+    const media = image || video || youtube;
+    if (!/^(https?:\/\/|\/(?!\/))/i.test(url)) return null;
+    if (!media && !(title && campaign.items)) return null;
 
     let price = pick('price', 'display_price', 'search_price');
     if (/^[\d.,\s]+$/.test(price)) price += ' €'; // solo número → se añade €
@@ -1003,6 +1242,12 @@
     return {
       title,
       image,
+      video,
+      youtube,
+      poster: pick('poster'),
+      controls: raw.controls === true,
+      vertical: raw.vertical === true || /\/shorts\//.test(youtubeUrl),
+      thumb: image || pick('poster') || (youtube ? `https://i.ytimg.com/vi/${youtube}/hqdefault.jpg` : ''),
       url,
       price,
       description: pick('description', 'desc', 'text', 'texto'),
@@ -1013,7 +1258,7 @@
   }
 
   /**
-   * Feed de una campaña: descarga el JSON una vez, rota los elementos sin
+   * Elementos de una campaña (items, o el JSON de feed, que se descarga una vez): rota los elementos sin
    * repetir y solo devuelve uno cuando su imagen ya está descargada.
    */
   function createFeed(campaign, log) {
@@ -1022,11 +1267,11 @@
     let lastUrl = null;
 
     async function load() {
-      const data = await fetchJson(campaign.feed, CONFIG.CAMPAIGN.FETCH_TIMEOUT_MS);
+      const data = campaign.items || await fetchJson(campaign.feed, CONFIG.CAMPAIGN.FETCH_TIMEOUT_MS);
       const list = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : [data]);
       items = list.map(r => normalizeItem(r, campaign)).filter(Boolean);
-      log.info(`JSON cargado: ${items.length} elementos válidos de ${list.length}`, campaign.feed);
-      if (!items.length) throw new Error('El JSON no contiene elementos válidos (title, image, url)');
+      log.info(`${items.length} elementos válidos de ${list.length}`, campaign.feed || 'items');
+      if (!items.length) throw new Error('No hay elementos válidos: hace falta url y además image, video, youtube o title');
     }
 
     function takeCandidate() {
@@ -1047,12 +1292,13 @@
       for (let i = 0; i < CONFIG.CAMPAIGN.MAX_IMAGE_ATTEMPTS && items.length; i++) {
         const item = takeCandidate();
         try {
-          await preloadImage(item.image, CONFIG.CAMPAIGN.IMAGE_TIMEOUT_MS);
+          if (item.video) await preloadVideo(item.video, CONFIG.CAMPAIGN.IMAGE_TIMEOUT_MS);
+          else if (item.image && !item.youtube) await preloadImage(item.image, CONFIG.CAMPAIGN.IMAGE_TIMEOUT_MS);
           lastUrl = item.url;
           log.debug(`Elemento listo: ${item.title}`);
           return item;
         } catch {
-          log.warn('Imagen no disponible, se descarta:', item.image);
+          log.warn('Imagen o vídeo no disponible, se descarta:', item.video || item.image);
           items = items.filter(o => o !== item);
           queue = queue.filter(o => o !== item);
         }
@@ -1064,84 +1310,75 @@
   }
 
   /* ==========================================================================
-   * BANNER EXTERNO (juegosboom u otro script): "ABRIR AL CERRAR"
-   * El banner lo pinta un script ajeno, así que se detecta al hacer clic:
-   *   1. El elemento pulsado (o uno de sus 3 padres) parece un botón de cerrar.
-   *   2. Subiendo desde ahí hay un contenedor fijo/sticky que contiene un
-   *      enlace con linkMatch (p. ej. juegosboom.com) → es el banner.
-   *   3. Si la web no tiene window.dontForceGameClick = true, con la
-   *      probabilidad del tier se abre el enlace del juego.
-   * Si la detección automática falla, rellena bannerSelector / closeSelector /
-   * linkSelector en la campaña con los selectores exactos.
-   * Limitación: si el banner va dentro de un <iframe>, sus clics no llegan aquí.
+   * BANNER EXTERNO (juegosboom u otro script)
+   * El banner lo pinta un script ajeno, así que se mira cada clic antes de que
+   * le llegue:
+   *   - botón de cerrar o fondo → interstitial.closed()  (smartlink)
+   *   - enlace del banner       → interstitial.contentClicked()  (solo el contenido)
+   *   - cualquier otra cosa     → nada; el popunder tampoco usa ese clic
+   * Los selectores van en campaign.banner; sin ellos la detección es automática.
+   * Limitación: los clics dentro de un <iframe> (p. ej. jugando) no llegan aquí.
    * ======================================================================== */
   const externalBanner = {
     log: createLog('banner externo'),
-    handled: new WeakSet(),   // cada banner solo se evalúa una vez
+    closedOnce: false,
 
-    /** Busca dentro del banner (y de su shadow DOM, si lo tiene) */
-    query(root, selector) {
-      return root.shadowRoot?.querySelector(selector) || root.querySelector(selector);
-    },
-
-    isCloseEl(el, cfg) {
-      if (cfg.closeSelector) return !!el.matches?.(cfg.closeSelector);
+    isCloseEl(el, sel) {
+      if (sel.close) return !!el.matches?.(sel.close);
       const attrs = [el.id, el.getAttribute?.('class'), el.getAttribute?.('aria-label'), el.getAttribute?.('title')]
         .filter(Boolean).join(' ');
-      if (/close|cerrar|dismiss|cancel/i.test(attrs)) return true;
+      if (/close|cerrar|dismiss/i.test(attrs)) return true;
       const txt = (el.textContent || '').trim();
       return txt.length <= 7 && /^(×|✕|✖|x|cerrar|close)$/i.test(txt);
     },
 
-    isBanner(el, cfg) {
-      if (isOwnUi(el)) return false;
-      if (cfg.bannerSelector) return !!el.matches?.(cfg.bannerSelector);
-      const pos = getComputedStyle(el).position;
-      if (pos !== 'fixed' && pos !== 'sticky') return false;
-      return cfg.linkMatch ? !!this.query(el, `a[href*="${cfg.linkMatch}"]`) : true;
+    /** Contenedor del banner en la ruta del clic, o undefined */
+    findRoot(path, sel) {
+      if (sel.root) return path.find(el => el.matches?.(sel.root));
+      // Automático: elemento fijo que además tiene un botón de cerrar
+      return path.find(el => {
+        if (el === document.body || el === document.documentElement || isOwnUi(el)) return false;
+        if (getComputedStyle(el).position !== 'fixed') return false;
+        return [...(el.shadowRoot || el).querySelectorAll('button, a, span, div, [role="button"]')]
+          .some(child => this.isCloseEl(child, sel));
+      });
     },
 
-    findUrl(root, cfg) {
-      const link = (cfg.linkSelector && this.query(root, cfg.linkSelector))
-        || (cfg.linkMatch && this.query(root, `a[href*="${cfg.linkMatch}"]`))
-        || this.query(root, 'a[href^="http"]');
-      return link?.href || cfg.fallbackUrl || null;
+    findUrl(root) {
+      return (root.shadowRoot || root).querySelector('a[href^="http"]')?.href || null;
+    },
+
+    /** ¿Sigue el intersticial en pantalla? Solo se sabe si hay sel.root y sel.open */
+    isOpen(campaign) {
+      const sel = campaign.banner || {};
+      if (!sel.root || !sel.open) return false;
+      const root = document.querySelector(sel.root);
+      return !!root && !!(root.shadowRoot || root).querySelector(sel.open);
     },
 
     /** Activa la escucha para la campaña (antes de cargar su script) */
     watch(campaign) {
-      const cfg = campaign.closeOpen;
-      if (!cfg) return;
-      this.log.debug(`"Abrir al cerrar" activo para ${campaign.id}`, cfg);
+      const sel = campaign.banner || {};
 
       // Fase de captura en window: se ejecuta antes que el propio banner,
       // aunque este pare la propagación del clic
       window.addEventListener('click', (e) => {
         if (state.stopped || !e.isTrusted) return;
         const path = e.composedPath().filter(n => n.nodeType === 1);
+        const root = this.findRoot(path, sel);
+        if (!root) return;
+        e.amInBanner = true; // el popunder no usa este clic
 
-        const closeIdx = path.slice(0, 4).findIndex(el => this.isCloseEl(el, cfg));
-        if (closeIdx < 0) return;
-
-        const root = path.slice(closeIdx).find(el => el !== document.body && el !== document.documentElement && this.isBanner(el, cfg));
-        if (!root || this.handled.has(root)) return;
-        this.handled.add(root);
-
-        this.log.info('Cierre del banner externo detectado.', root);
-
-        // La web puede desactivarlo con window.dontForceGameClick = true
-        if (window.dontForceGameClick === true) {
-          state.closeOpens.push({ campaign: campaign.id, tier: state.tier, opened: false, reason: 'dontForceGameClick' });
-          return this.log.info('window.dontForceGameClick = true → no se abre el juego al cerrar.');
+        const inside = path.slice(0, path.indexOf(root));
+        const isClose = inside.slice(0, 4).some(el => this.isCloseEl(el, sel))
+          || (!!sel.backdrop && !!path[0].matches(sel.backdrop));
+        if (isClose) {
+          if (this.closedOnce) return;
+          this.closedOnce = true;
+          this.log.info('Cierre del banner externo detectado.');
+          return interstitial.closed(campaign, this.findUrl(root), this.log);
         }
-
-        if (!rollCloseOpen(campaign, this.log)) return;
-
-        const url = this.findUrl(root, cfg);
-        if (!url) return this.log.warn('No se encontró la URL del juego ni fallbackUrl.');
-        openInNewTab(url); // dentro del clic: el navegador no lo bloquea
-        e.amOpened = true; // el popunder no usa este clic
-        this.log.step(`Abierto al cerrar: ${url}`);
+        if (inside.some(el => el.matches('a[href]'))) interstitial.contentClicked(campaign, this.log);
       }, true);
     }
   };
@@ -1168,9 +1405,9 @@
 
       banner.innerHTML = `
         <div class="offer-left">
-          <img class="offer-img" src="${escapeHtml(item.image)}" alt="">
+          ${item.thumb ? `<img class="offer-img" src="${escapeHtml(item.thumb)}" alt="">` : ''}
           <div class="offer-info">
-            <div class="offer-title">${escapeHtml(item.title)}</div>
+            <div class="offer-title">${escapeHtml(item.title || item.badge)}</div>
             ${sub}
           </div>
         </div>
@@ -1239,6 +1476,45 @@
     },
 
     /* ---------- Popup ---------- */
+    /** Parte de arriba del popup: vídeo, YouTube, imagen o nada */
+    mediaHtml(item) {
+      const hasText = !!(item.title || item.description);
+      const cls = ['full', item.vertical ? 'vertical' : ''].join(' ').trim();
+      if (item.video) {
+        return `<div id="offer-int-img-wrap" class="${cls}">
+          <video id="offer-int-img" src="${escapeHtml(item.video)}" ${item.poster ? `poster="${escapeHtml(item.poster)}"` : ''} autoplay muted loop playsinline ${item.controls ? 'controls' : ''}></video>
+        </div>`;
+      }
+      if (item.youtube) {
+        const id = item.youtube;
+        return `<div id="offer-int-img-wrap" class="${cls}">
+          <iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=1&playsinline=1&rel=0&loop=1&playlist=${id}"
+            title="${escapeHtml(item.title || 'Vídeo')}" allow="autoplay; encrypted-media; fullscreen" allowfullscreen
+            referrerpolicy="strict-origin-when-cross-origin"></iframe>
+        </div>`;
+      }
+      if (item.image) {
+        return `<div id="offer-int-img-wrap" class="${!hasText || item.vertical ? cls : ''}">
+          <img id="offer-int-img" src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}">
+        </div>`;
+      }
+      return '<div id="offer-int-img-wrap" class="none"></div>';
+    },
+
+    /** Textos y botón. Una imagen o vídeo sin textos no lleva: todo él es el enlace */
+    bodyHtml(item, meta, campaign) {
+      const clickableMedia = (item.image || item.video) && !item.controls && !item.youtube;
+      if (clickableMedia && !item.title && !item.description && !meta) return '';
+      return `<div id="offer-int-body">
+        <div id="offer-int-meta">${meta}</div>
+        ${item.title ? `<div id="offer-int-title">${escapeHtml(item.title)}</div>` : ''}
+        ${item.description ? `<div id="offer-int-desc">${escapeHtml(item.description)}</div>` : ''}
+        <a id="offer-int-cta" href="${escapeHtml(item.url)}" target="_blank" rel="${escapeHtml(campaign.rel)}">
+          ${escapeHtml(item.popupCta)} →
+        </a>
+      </div>`;
+    },
+
     /** Muestra el popup grande; resuelve cuando se ha cerrado */
     showPopup(item, campaign) {
       return new Promise((resolve) => {
@@ -1250,26 +1526,22 @@
         overlay.setAttribute('data-am-ui', 'ad');
         this.applyAccent(overlay, campaign);
         overlay.innerHTML = `
-          <div id="offer-interstitial" role="dialog" aria-modal="true" aria-label="${escapeHtml(item.title)}">
+          <div id="offer-interstitial" role="dialog" aria-modal="true" aria-label="${escapeHtml(item.title || 'Anuncio')}">
             <button id="offer-close-btn" type="button" aria-label="Cerrar">✕</button>
-            <div id="offer-int-img-wrap">
-              <img id="offer-int-img" src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}">
-            </div>
-            <div id="offer-int-body">
-              <div id="offer-int-meta">${meta}</div>
-              <div id="offer-int-title">${escapeHtml(item.title)}</div>
-              ${item.description ? `<div id="offer-int-desc">${escapeHtml(item.description)}</div>` : ''}
-              <a id="offer-int-cta" href="${escapeHtml(item.url)}" target="_blank" rel="${escapeHtml(campaign.rel)}">
-                ${escapeHtml(item.popupCta)} →
-              </a>
-            </div>
+            ${this.mediaHtml(item)}
+            ${this.bodyHtml(item, meta, campaign)}
           </div>
         `;
         document.body.appendChild(overlay);
         void overlay.offsetWidth; // fuerza reflow para que la transición de entrada funcione
         overlay.classList.add('visible');
+        const videoEl = overlay.querySelector('video');
+        if (videoEl) {
+          videoEl.muted = true; // sin esto algunos navegadores no lo arrancan solo
+          videoEl.play().catch(() => this.log.debug('El navegador no deja arrancar el vídeo solo.'));
+        }
         flag.set(this.keys(campaign).popup, CONFIG.CAMPAIGN.POPUP_TTL_MS); // con TTL 0 no guarda nada
-        this.log.step(`Popup visible: ${item.title}`);
+        this.log.step(`Popup visible: ${item.title || item.url}`);
 
         let closed = false;
         const close = (how) => {
@@ -1287,22 +1559,24 @@
 
         const onKeyDown = (e) => { if (e.key === 'Escape') close('Escape'); };
 
-        // Duración: la de la campaña (popupMs) o la general
-        const visibleMs = campaign.popupMs || CONFIG.CAMPAIGN.POPUP_AUTOCLOSE_MS;
-        const autoCloseTimer = setTimeout(() => close('automático'), visibleMs);
+        // Duración: la de la campaña (popupMs) o la general. 0 = no se cierra solo
+        const visibleMs = campaign.popupMs ?? CONFIG.CAMPAIGN.POPUP_AUTOCLOSE_MS;
+        const autoCloseTimer = visibleMs > 0 ? setTimeout(() => close('automático'), visibleMs) : null;
 
         overlay.addEventListener('click', (e) => {
-          if (e.target.closest('#offer-close-btn')) {
-            // Solo si la campaña tiene closeOpen (chollos-es no lo tiene)
-            if (rollCloseOpen(campaign, this.log)) openInNewTab(item.url);
-            return close('botón ✕');
+          if (closed) return;
+          // CERRAR: ✕ o clic fuera de la tarjeta → smartlink (según closeOpen)
+          const onCloseBtn = !!e.target.closest('#offer-close-btn');
+          if (onCloseBtn || e.target === overlay) {
+            interstitial.closed(campaign, item.url, this.log);
+            return close(onCloseBtn ? 'botón ✕' : 'clic fuera');
           }
-          if (e.target === overlay) return close('clic fuera');
-          if (e.target.closest('#offer-int-cta')) return close('clic en el botón'); // el enlace abre la página solo
-          if (e.target.closest('#offer-interstitial')) {
-            openInNewTab(item.url);
-            close('clic en la tarjeta');
-          }
+          if (e.target.closest('video[controls]')) return; // está usando los controles
+
+          // CONTENIDO: el botón ya es un enlace; en el resto de la tarjeta se abre aquí
+          interstitial.contentClicked(campaign, this.log);
+          if (!e.target.closest('#offer-int-cta')) openInNewTab(item.url);
+          close('clic en el contenido');
         });
         document.addEventListener('keydown', onKeyDown);
       });
@@ -1315,10 +1589,12 @@
     async runScript(campaign, finish) {
       if (isStopped()) return finish('parada por AdSense');
       this.log.step(`Campaña "${campaign.id}" → cargando script propio.`);
-      externalBanner.watch(campaign); // "abrir al cerrar", si la campaña lo tiene
+      externalBanner.watch(campaign);
       const script = loadScript(campaign.script);
       script.onerror = () => this.log.error(`No se pudo cargar ${campaign.script}`);
       if (campaign.holdMs > 0) await wait(campaign.holdMs);
+      // Si el intersticial sigue abierto, popunder y PopAds esperan a que se cierre
+      while (externalBanner.isOpen(campaign)) await wait(500);
       return finish('script cargado');
     },
 
@@ -1391,6 +1667,7 @@
 
     /** Prepara el popunder para el primer clic. Devuelve true si queda activo. */
     init() {
+      if (state.popunderDone) { this.log.debug('No hace falta: el intersticial ya hizo su parte.'); return false; }
       if (this.started) return true;
       if (!site.popunder) { this.log.debug('Desactivado en esta web.'); return false; }
 
@@ -1402,11 +1679,11 @@
 
       const root = document.documentElement;
       const onClick = (e) => {
-        // Los clics en nuestros widgets, o que ya abrieron el juego al cerrar, no cuentan
-        if (isOwnUi(e.target) || e.amOpened) return;
+        // Los clics en nuestros widgets o en el banner externo no cuentan
+        if (isOwnUi(e.target) || e.amInBanner) return;
         root.removeEventListener('click', onClick);
-        if (state.stopped || (ttl > 0 && store.get(CONFIG.POPUNDER.KEY))) return;
-        window.open(smartlinkUrl(), 'popunder', 'width=1024,height=768,resizable=1,toolbar=1,location=1,menubar=1,status=1,scrollbars=1');
+        if (state.stopped || state.popunderDone || (ttl > 0 && store.get(CONFIG.POPUNDER.KEY))) return;
+        openPopup(smartlinkUrl());
         if (ttl > 0) store.set(CONFIG.POPUNDER.KEY, true, { ttl });
         this.log.info('Popunder abierto.');
       };
@@ -1607,7 +1884,7 @@
    * así sigue activo al navegar por otras páginas de la web.
    * ?mocklocation=off / ?mockadsense=off / ?am_closeopen=off lo quitan.
    */
-  const MOCK_KEYS = { location: 'am_mock_location', adsense: 'am_mock_adsense', closeOpen: 'am_mock_closeopen' };
+  const MOCK_KEYS = { location: 'am_mock_location', adsense: 'am_mock_adsense', closeOpen: 'am_mock_closeopen', campaign: 'am_mock_campaign' };
 
   function readMockParam(param, key) {
     const raw = QUERY.get(param);
@@ -1633,6 +1910,8 @@
     state.mock.adsense = parseBool(readMockParam('mockadsense', MOCK_KEYS.adsense), MOCK_ADSENSE);
     state.mock.closeOpen = parseBool(readMockParam('am_closeopen', MOCK_KEYS.closeOpen));
 
+    state.mock.campaign = readMockParam('am_campaign', MOCK_KEYS.campaign);
+
     // Webs forzadas a "sin AdSense": ignora la detección real y la simulación por URL
     if (FORCE_NO_ADSENSE) state.mock.adsense = false;
   }
@@ -1650,7 +1929,8 @@
       log.warn(`AdSense SIMULADO: ${state.mock.adsense ? 'sí' : 'no'}`);
     }
     if (state.mock.closeOpen !== null) log.warn(`"Abrir al cerrar" FORZADO: ${state.mock.closeOpen ? 'siempre' : 'nunca'} (quítalo con ?am_closeopen=off)`);
-    if (window.dontForceGameClick === true) log.info('window.dontForceGameClick = true: el banner de juegos no abrirá el juego al cerrar.');
+    if (state.mock.campaign) log.warn(`Campaña FORZADA: ${state.mock.campaign} (quítala con ?am_campaign=off)`);
+    if (window.dontForceGameClick === true) log.info('window.dontForceGameClick = true: cerrar el intersticial no abrirá nada.');
     if (QUERY.has('am_reset')) resetStoredFlags();
 
     // 1. Siempre
