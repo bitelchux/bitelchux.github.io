@@ -432,6 +432,12 @@
       id: 'juegosboom',
       ...BANNERS.JUEGOSBOOM,
       closeOpen: 'smartlink'   // cerrar abre SMARTLINK.ON_CLOSE; pinchar el juego va al juego
+    },
+    {
+      id: 'juegosboom-spain',
+      countries: ['ES'],
+      ...BANNERS.JUEGOSBOOM,
+      closeOpen: 'https://tevagustarmercadillo.es'   // cerrar abre SMARTLINK.ON_CLOSE; pinchar el juego va al juego
     }
   ];
 
